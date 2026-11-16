@@ -1,6 +1,6 @@
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import unquote
 
 from aiohttp.client_exceptions import ClientResponseError
@@ -109,7 +109,7 @@ class Moebooru:
         # `updated_at` is only available on yande.re, so we won't cover it here
         created_at = datetime.fromtimestamp(
             post["created_at"],
-            tz=timezone.utc,
+            tz=UTC,
         )
         filename, extension = os.path.splitext(filename)
         # Site name in pascal case, i.e. Yandere, Konachan, Lolibooru

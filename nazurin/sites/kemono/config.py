@@ -1,12 +1,12 @@
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 from nazurin.config import env
 
 PRIORITY = 10
 
 
-class Site(str, Enum):
+class Site(StrEnum):
     """Site identifier of websites powered by the Kemono software."""
 
     KEMONO = "kemono"

@@ -241,7 +241,7 @@ class TelegraphIllust(Illust):
                         image.name,
                     )
             return image, reference.occurrence
-        except (ClientError, asyncio.TimeoutError, NazurinError) as error:
+        except (TimeoutError, ClientError, NazurinError) as error:
             if await aiofiles.os.path.exists(image.path):
                 await aiofiles.os.remove(image.path)
             logger.warning(

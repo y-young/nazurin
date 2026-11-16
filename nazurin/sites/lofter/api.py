@@ -1,7 +1,7 @@
 import json
 import os
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http import HTTPStatus
 
 from bs4 import BeautifulSoup
@@ -87,7 +87,7 @@ class Lofter:
 
         publish_time = datetime.fromtimestamp(
             post["publishTime"] / 1000,
-            tz=timezone.utc,
+            tz=UTC,
         )
         filename, extension = os.path.splitext(filename)
         context = {

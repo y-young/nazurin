@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import secrets
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import TYPE_CHECKING, ClassVar
 from urllib.parse import urljoin, urlparse
@@ -308,7 +308,7 @@ class WebAPI(BaseAPI):
                         )
                         reset_time = datetime.fromtimestamp(
                             reset_time,
-                            tz=timezone.utc,
+                            tz=UTC,
                         )
                         detail = f"Rate limit: {rate_limit}, Reset time: {reset_time}"
                     raise NazurinError(

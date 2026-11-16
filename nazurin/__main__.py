@@ -1,4 +1,3 @@
-import asyncio
 import shutil
 import traceback
 from textwrap import dedent
@@ -98,7 +97,7 @@ async def on_error(event: ErrorEvent):
         await message.reply(f"Response Error: {error.status} {error.message}")
     except NazurinError as error:
         await message.reply(error.msg)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         traceback.print_exc()
         await message.reply("Error: Timeout, please try again.")
     except Exception as error:

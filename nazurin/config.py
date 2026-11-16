@@ -57,7 +57,7 @@ ACCESS_LOG_FORMAT: str = '%a "%r" %s %b "%{Referer}i" "%{User-Agent}i"'
 LOG_LEVEL: int = env.log_level("LOG_LEVEL", default="INFO")
 
 
-class FeedbackType(str, enum.Enum):
+class FeedbackType(enum.StrEnum):
     REPLY = "reply"
     REACTION = "reaction"
     BOTH = "both"

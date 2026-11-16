@@ -1,6 +1,6 @@
 import os
 from contextlib import suppress
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from nazurin.models import Caption, Illust, Image
 from nazurin.utils import Request, logger
@@ -90,7 +90,7 @@ class Bilibili:
         url = pic["src"]
         timestamp = datetime.fromtimestamp(
             item["modules"]["module_author"]["pub_ts"],
-            tz=timezone.utc,
+            tz=UTC,
         )
         basename = os.path.basename(url)
         filename, extension = os.path.splitext(basename)

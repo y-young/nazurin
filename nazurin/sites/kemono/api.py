@@ -1,5 +1,5 @@
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http import HTTPStatus
 from mimetypes import guess_type
 from typing import Any, ClassVar, TypeVar
@@ -232,11 +232,11 @@ class Kemono:
         """
 
         def parse_time(time_str: Any) -> datetime:
-            default_time = datetime(1970, 1, 1, tzinfo=timezone.utc)
+            default_time = datetime(1970, 1, 1, tzinfo=UTC)
             if not time_str or not isinstance(time_str, str):
                 return default_time
             try:
-                return fromisoformat(time_str).replace(tzinfo=timezone.utc)
+                return fromisoformat(time_str).replace(tzinfo=UTC)
             except (ValueError, TypeError):
                 return default_time
 

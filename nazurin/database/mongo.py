@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from pymongo import AsyncMongoClient
 from pymongo.errors import DuplicateKeyError
-from typing_extensions import Self
 
 if TYPE_CHECKING:
     from pymongo.asynchronous.collection import AsyncCollection
