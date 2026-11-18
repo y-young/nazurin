@@ -1,0 +1,37 @@
+name: Lint and type check
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "nazurin/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/checks.yaml"
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+    branches: [master]
+    paths:
+      - "nazurin/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/checks.yaml"
+
+jobs:
+  ruff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/ruff-action@v3
+
+  ty:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: uv sync --locked --group dev
+      - name: Check types
+        run: uv run --no-sync ty check --output-format github
