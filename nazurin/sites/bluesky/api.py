@@ -1,5 +1,6 @@
 import os
 from mimetypes import guess_extension
+from typing import Any
 from urllib.parse import urlparse
 
 from nazurin.models import Caption, Illust, Image
@@ -13,7 +14,7 @@ from .config import DESTINATION, FILENAME
 
 class Bluesky:
     @network_retry
-    async def resolve_handle(self, handle: str):
+    async def resolve_handle(self, handle: str) -> str:
         """
         Get the DID from handle.
         https://endpoints.bsky.app/#bluesky-app/tag/comatprotoidentity/GET/xrpc/com.atproto.identity.resolveHandle
@@ -33,7 +34,9 @@ class Bluesky:
             return data["did"]
 
     @network_retry
-    async def get_post_thread(self, uri: str, depth: int, parent_height: int):
+    async def get_post_thread(
+        self, uri: str, depth: int, parent_height: int
+    ) -> dict[str, Any]:
         """
         Get posts in a thread.
         https://endpoints.bsky.app/#bluesky-app/tag/appbskyfeed/GET/xrpc/app.bsky.feed.getPostThread
@@ -59,7 +62,7 @@ class Bluesky:
         return Illust(illust_id, imgs, caption, item)
 
     @staticmethod
-    def construct_at_uri(authority: str, collection: str, rkey: str):
+    def construct_at_uri(authority: str, collection: str, rkey: str) -> str:
         """
         Construct at:// URI.
         https://atproto.com/specs/at-uri-scheme

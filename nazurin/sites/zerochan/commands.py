@@ -14,11 +14,13 @@ api = Zerochan()
     args="POST_ID",
     description="View Zerochan post",
 )
-async def zerochan_view(message: Message, command: CommandObject):
+async def zerochan_view(message: Message, command: CommandObject) -> None:
+    if command.args is None:
+        raise InvalidCommandUsageError("zerochan")
     try:
         post_id = int(command.args)
-    except (IndexError, ValueError, TypeError) as e:
-        raise InvalidCommandUsageError("zerochan") from e
+    except ValueError as error:
+        raise InvalidCommandUsageError("zerochan") from error
     if post_id < 0:
         await message.reply("Invalid post id!")
         return
@@ -31,11 +33,13 @@ async def zerochan_view(message: Message, command: CommandObject):
     args="POST_ID",
     description="Download Zerochan post",
 )
-async def zerochan_download(message: Message, command: CommandObject):
+async def zerochan_download(message: Message, command: CommandObject) -> None:
+    if command.args is None:
+        raise InvalidCommandUsageError("zerochan_download")
     try:
         post_id = int(command.args)
-    except (IndexError, ValueError, TypeError) as e:
-        raise InvalidCommandUsageError("zerochan_download") from e
+    except ValueError as error:
+        raise InvalidCommandUsageError("zerochan_download") from error
     if post_id <= 0:
         await message.reply("Invalid post id!")
         return

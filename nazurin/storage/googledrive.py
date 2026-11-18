@@ -10,6 +10,7 @@ from pydrive2.drive import GoogleDriveFile
 
 from nazurin.config import MAX_PARALLEL_UPLOAD, STORAGE_DIR, env
 from nazurin.models import File
+from nazurin.storage import StorageDriver
 from nazurin.utils import logger
 from nazurin.utils.decorators import Cache, async_wrap
 from nazurin.utils.exceptions import NazurinError
@@ -23,7 +24,7 @@ GD_CREDENTIALS = env.str(
 FOLDER_MIME = "application/vnd.google-apps.folder"
 
 
-class GoogleDrive:
+class GoogleDrive(StorageDriver):
     """Google Drive driver."""
 
     drive = GDrive()
@@ -31,12 +32,12 @@ class GoogleDrive:
         drive.CreateFile,
     )
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize and log in."""
         self.auth()
 
     @staticmethod
-    def auth():
+    def auth() -> None:
         gauth = GoogleAuth()
         scope = ["https://www.googleapis.com/auth/drive"]
         gauth.auth_method = "service"
@@ -57,7 +58,7 @@ class GoogleDrive:
         GoogleDrive.drive.auth = gauth
 
     @staticmethod
-    async def upload(file: File, folders: dict | None = None):
+    async def upload(file: File, folders: dict[str, str] | None = None) -> None:
         # Compute relative path to STORAGE_DIR, which is GD_FOLDER
         path = file.destination.relative_to(STORAGE_DIR).as_posix()
         parent = folders[path] if folders else await GoogleDrive.create_folders(path)
@@ -66,7 +67,7 @@ class GoogleDrive:
         f.SetContentFile(file.path)
         f.Upload()
 
-    async def store(self, files: list[File]):
+    async def store(self, files: list[File]) -> None:
         # Create necessary folders in advance
         destinations = {
             # Compute relative path to STORAGE_DIR, which is GD_FOLDER
@@ -84,7 +85,7 @@ class GoogleDrive:
     @staticmethod
     @Cache.lru()
     @async_wrap
-    def find_folder(name: str, parent: str | None = None) -> str:
+    def find_folder(name: str, parent: str | None = None) -> str | None:
         query = {
             "q": f"mimeType='{FOLDER_MIME}' and "
             f"title='{name}' and "
@@ -94,7 +95,10 @@ class GoogleDrive:
         result = GoogleDrive.drive.ListFile(query).GetList()
         if not result:
             return None
-        return result[0].get("id")
+        folder_id = result[0].get("id")
+        if not isinstance(folder_id, str) or not folder_id:
+            raise NazurinError("Google Drive returned a folder without a valid ID.")
+        return folder_id
 
     @staticmethod
     async def create_folder(name: str, parent: str | None = None) -> str:
@@ -105,7 +109,10 @@ class GoogleDrive:
         }
         folder = await GoogleDrive.create_file(metadata)
         folder.Upload()
-        return folder.get("id")
+        folder_id = folder.get("id")
+        if not isinstance(folder_id, str) or not folder_id:
+            raise NazurinError("Google Drive created a folder without a valid ID.")
+        return folder_id
 
     @staticmethod
     async def create_folders(path: str, parent: str | None = None) -> str:

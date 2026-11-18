@@ -4,12 +4,13 @@ import pathlib
 import re
 import shutil
 import time
-from collections.abc import Callable, Coroutine, Iterable
+from collections.abc import AsyncGenerator, Callable, Coroutine, Iterable
 from datetime import datetime
 from html import escape
 from mimetypes import guess_type
 from pathlib import Path
 from string import capwords
+from typing import Any
 
 import aiofiles
 import aiofiles.os
@@ -42,7 +43,9 @@ TG_PHOTO_DIMENSION_LIMIT = 10000
 TG_PHOTO_FILE_SIZE_LIMIT = 10 * 1024 * 1024  # 10 MB
 
 
-async def handle_bad_request(message: Message, error: TelegramBadRequest):
+async def handle_bad_request(
+    message: Message | None, error: TelegramBadRequest
+) -> None:
     logger.error("BadRequest exception: {}", error)
     if not message:
         return
@@ -93,7 +96,7 @@ def sanitize_filename(name: str) -> str:
 
 
 def sanitize_path(
-    path: os.PathLike,
+    path: str | os.PathLike[str],
     sanitize: Callable[[str], str] = sanitize_path_segment,
 ) -> pathlib.PurePath:
     """
@@ -125,16 +128,21 @@ def get_urls_from_message(message: Message) -> list[str]:
         text = message.caption
     else:
         return []
+    if text is None:
+        return []
     # Telegram counts entity offset and length in UTF-16 code units
-    text = text.encode("utf-16-le")
-    urls = []
+    encoded_text = text.encode("utf-16-le")
+    urls: list[str] = []
     for item in entities:
         if item.type == MessageEntityType.TEXT_LINK:
-            urls.append(item.url)
+            if item.url is not None:
+                urls.append(item.url)
         elif item.type == MessageEntityType.URL:
             offset = item.offset
             length = item.length
-            urls.append(text[offset * 2 : (offset + length) * 2].decode("utf-16-le"))
+            urls.append(
+                encoded_text[offset * 2 : (offset + length) * 2].decode("utf-16-le")
+            )
     return urls
 
 
@@ -147,22 +155,24 @@ def is_image(url: str) -> bool:
     return filetype.startswith("image")
 
 
-def ensure_existence(path: str):
+def ensure_existence(path: str | os.PathLike[str]) -> None:
     if not os.path.exists(path):
         os.makedirs(path, exist_ok=True)
 
 
-async def ensure_existence_async(path: str):
+async def ensure_existence_async(path: str | os.PathLike[str]) -> None:
     if not await aiofiles.os.path.exists(path):
         await aiofiles.os.makedirs(path, exist_ok=True)
 
 
-def snake_to_pascal(name: str):
+def snake_to_pascal(name: str) -> str:
     """Convert snake_case to PascalCase"""
     return capwords(name.replace("_", " ")).replace(" ", "")
 
 
-async def read_by_chunks(path: str, chunk_size: int = 4 * 1024 * 1024):
+async def read_by_chunks(
+    path: str | os.PathLike[str], chunk_size: int = 4 * 1024 * 1024
+) -> AsyncGenerator[bytes, None]:
     async with aiofiles.open(path, "rb") as f:
         chunk = await f.read(chunk_size)
         while chunk:
@@ -170,7 +180,7 @@ async def read_by_chunks(path: str, chunk_size: int = 4 * 1024 * 1024):
             chunk = await f.read(chunk_size)
 
 
-def fromisoformat(date: str):
+def fromisoformat(date: str) -> datetime:
     """
     A polyfill for `datetime.fromisoformat` before Python 3.11.
 
@@ -185,7 +195,7 @@ def fromisoformat(date: str):
     return datetime.fromisoformat(date)
 
 
-def fromasctimeformat(date: str):
+def fromasctimeformat(date: str) -> datetime:
     """
     Convert a string in an asctime-like format (but with timezone)
     to datetime object. e.g. "Sat Oct 22 08:45:05 -0500 2022"
@@ -200,7 +210,7 @@ def format_error(error: Exception) -> str:
     return f"({error_type}) {error_msg}"
 
 
-async def remove_files_older_than(path: str, days: int):
+async def remove_files_older_than(path: str | os.PathLike[str], days: int) -> None:
     """Remove files in `path` whose last access time is older than `days`."""
     if not await aiofiles.os.path.exists(path):
         return
@@ -216,7 +226,7 @@ async def remove_files_older_than(path: str, days: int):
 
 
 @async_wrap
-def check_image(path: str | os.PathLike) -> bool:
+def check_image(path: str | os.PathLike[str]) -> bool:
     """
     Check if file is a valid image and not truncated.
     """
@@ -236,7 +246,7 @@ def check_image(path: str | os.PathLike) -> bool:
 
 
 @async_wrap
-def resize_image_for_telegram(path: str | os.PathLike) -> Path:
+def resize_image_for_telegram(path: str | os.PathLike[str]) -> Path:
     """
     Resize image if it exceeds Telegram Bot API limits:
     - File size: max 10 MB
@@ -343,8 +353,10 @@ def resize_image_for_telegram(path: str | os.PathLike) -> Path:
         return path
 
 
-async def run_in_pool(tasks: Iterable[Coroutine], pool_size: int):
+async def run_in_pool(
+    tasks: Iterable[Coroutine[Any, Any, object]], pool_size: int
+) -> None:
     scheduler = await aiojobs.create_scheduler(limit=pool_size)
-    jobs: list[aiojobs.Job] = [await scheduler.spawn(task) for task in tasks]
+    jobs: list[aiojobs.Job[object]] = [await scheduler.spawn(task) for task in tasks]
     await asyncio.gather(*[job.wait() for job in jobs])
     await scheduler.close()

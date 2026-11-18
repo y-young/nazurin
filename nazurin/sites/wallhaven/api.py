@@ -1,6 +1,7 @@
 import os
 from datetime import datetime
 from http import HTTPStatus
+from typing import Any
 
 from nazurin.models import Caption, Illust, Image
 from nazurin.utils import Request
@@ -12,7 +13,7 @@ from .config import API_KEY, DESTINATION, FILENAME
 
 class Wallhaven:
     @network_retry
-    async def get_wallpaper(self, wallpaper_id: str):
+    async def get_wallpaper(self, wallpaper_id: str) -> dict[str, Any]:
         """Get wallpaper information from API."""
         api = "https://wallhaven.cc/api/v1/w/" + wallpaper_id
         if API_KEY:
@@ -41,7 +42,7 @@ class Wallhaven:
         return Illust(wallpaper_id, imgs, caption, wallpaper)
 
     @staticmethod
-    def get_images(wallpaper) -> list[Image]:
+    def get_images(wallpaper: dict[str, Any]) -> list[Image]:
         url = wallpaper["path"]
         thumbnail = wallpaper["thumbs"]["large"]
         destination, filename = Wallhaven.get_storage_dest(wallpaper)
@@ -71,7 +72,7 @@ class Wallhaven:
         return (DESTINATION.format_map(context), filename + extension)
 
     @staticmethod
-    def build_caption(wallpaper) -> Caption:
+    def build_caption(wallpaper: dict[str, Any]) -> Caption:
         tags = ""
         for tag in wallpaper["tags"]:
             tags += "#" + tag["name"].strip().replace(" ", "_") + " "

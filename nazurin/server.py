@@ -1,4 +1,3 @@
-import asyncio
 import traceback
 from json import JSONDecodeError
 
@@ -15,7 +14,7 @@ from nazurin.utils.helpers import format_error
 
 
 class NazurinServer(web.Application):
-    def __init__(self, bot: NazurinBot):
+    def __init__(self, bot: NazurinBot) -> None:
         super().__init__()
         self.bot = bot
         cors = aiohttp_cors.setup(self)
@@ -32,10 +31,10 @@ class NazurinServer(web.Application):
         setup_jobs(self)
         self.request_id = 1
 
-    def start(self):
+    def start(self) -> None:
         web.run_app(self, access_log_format=config.ACCESS_LOG_FORMAT)
 
-    async def do_update(self, url):
+    async def do_update(self, url: str) -> None:
         try:
             logger.info("API request: {}", url)
             await self.bot.update_collection([url])
@@ -51,21 +50,27 @@ class NazurinServer(web.Application):
         # pylint: disable-next=broad-exception-caught
         except Exception as error:
             traceback.print_exc()
-            if isinstance(error, asyncio.TimeoutError):
-                error = "Timeout, please try again."
+            error_message = (
+                "Timeout, please try again."
+                if isinstance(error, TimeoutError)
+                else format_error(error)
+            )
             await self.bot.send_message(
                 config.ADMIN_ID,
-                f"Error processing {url}: {format_error(error)}",
+                f"Error processing {url}: {error_message}",
             )
 
-    async def update_handler(self, request):
+    async def update_handler(self, request: web.Request) -> web.Response:
         try:
             data = await request.json()
         except JSONDecodeError:
             return web.HTTPBadRequest()
-        if "url" not in data:
+        if not isinstance(data, dict):
+            return web.HTTPBadRequest()
+        url = data.get("url")
+        if not isinstance(url, str):
             return web.HTTPBadRequest()
         with logger.contextualize(request=f"request:{self.request_id}"):
-            await spawn(request, self.do_update(data.get("url")))
+            await spawn(request, self.do_update(url))
         self.request_id += 1
         return web.json_response({"error": 0})

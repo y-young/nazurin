@@ -1,4 +1,5 @@
 from os import path
+from typing import Self
 
 from tinydb import Query, TinyDB
 
@@ -10,20 +11,21 @@ from nazurin.utils.helpers import ensure_existence
 class Local(DatabaseDriver):
     """Local database driver using TinyDB."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         ensure_existence(DATA_DIR)
-        self.db = None
-        self._key = None
+        self.db: TinyDB | None = None
+        self._key: str | int | None = None
 
-    def collection(self, key):
+    def collection(self, key: str) -> Self:
         self.db = TinyDB(path.join(DATA_DIR, key + ".json"))
         return self
 
-    def document(self, key):
+    def document(self, key: str | int) -> Self:
         self._key = key
         return self
 
-    async def get(self):
+    async def get(self) -> dict | None:
+        assert self.db is not None
         document = Query()
         result = self.db.search(document.key == self._key)
         if result:
@@ -31,18 +33,22 @@ class Local(DatabaseDriver):
         return None
 
     async def exists(self) -> bool:
+        assert self.db is not None
         document = Query()
         return self.db.contains(document.key == self._key)
 
-    async def insert(self, key, data):
+    async def insert(self, key: str | int | None, data: dict) -> None:
+        assert self.db is not None
         if key:
             data["key"] = key
-        return self.db.insert(data)
+        self.db.insert(data)
 
-    async def update(self, data):
+    async def update(self, data: dict) -> None:
+        assert self.db is not None
         document = Query()
-        return self.db.update(data, document.key == self._key)
+        self.db.update(data, document.key == self._key)
 
-    async def delete(self):
+    async def delete(self) -> None:
+        assert self.db is not None
         document = Query()
-        return self.db.remove(document.key == self._key)
+        self.db.remove(document.key == self._key)

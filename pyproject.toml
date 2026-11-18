@@ -23,7 +23,7 @@ dependencies = [
     "cloudant~=2.15.0",
     "curl-cffi~=0.15.0",
     "dnspython~=2.6.1",
-    "environs~=14.1.0",
+    "environs~=15.2.0",
     "firebase-admin~=7.4",
     "humanize~=4.11.0",
     "loguru~=0.7.3",
@@ -35,6 +35,7 @@ dependencies = [
     "pydantic~=2.10.6",
     "pydrive2~=1.21.3",
     "pymongo~=4.16",
+    "python-dotenv~=1.0.1",
     "tenacity~=9.0.0",
     "tinydb~=4.8.2",
     "typing-extensions>=4.12.2",
@@ -59,6 +60,7 @@ target-version = "py311"
 
 [tool.ruff.lint]
 extend-select = [
+    "ANN",    # flake8-annotations
     "ASYNC",  # flake8-async
     "B",      # flake8-bugbear
     "C4",     # flake8-comprehensions
@@ -89,7 +91,22 @@ extend-select = [
     "W",      # pycodestyle,
     "YTT",    # flake8-2020
 ]
-ignore = ["BLE001", "COM812", "FLY002", "PERF203", "RET504"]
+ignore = [
+    "ANN002",
+    "ANN003",
+    "ANN401",
+    "BLE001",
+    "COM812",
+    "FLY002",
+    "PERF203",
+    "RET504",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"!nazurin/**" = ["ANN"]
+
+[tool.ty.src]
+include = ["nazurin"]
 
 [tool.uv]
 constraint-dependencies = ["grpcio>=1.71.0"]
@@ -98,4 +115,10 @@ constraint-dependencies = ["grpcio>=1.71.0"]
 mega-py = { git = "https://github.com/y-young/mega.py", rev = "6015359" }
 
 [dependency-groups]
-dev = ["pre-commit~=4.1.0", "pytest~=8.3.3", "rich>=14.0.0", "ruff~=0.16.0"]
+dev = [
+    "pre-commit~=4.1.0",
+    "pytest~=8.3.3",
+    "rich>=14.0.0",
+    "ruff~=0.16.0",
+    "ty>=0.0.104",
+]

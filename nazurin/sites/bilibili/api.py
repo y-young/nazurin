@@ -1,6 +1,7 @@
 import os
 from contextlib import suppress
 from datetime import UTC, datetime
+from typing import Any
 
 from nazurin.models import Caption, Illust, Image
 from nazurin.utils import Request, logger
@@ -14,7 +15,7 @@ ERROR_NOT_FOUND = 4101147
 
 class Bilibili:
     @network_retry
-    async def get_dynamic(self, dynamic_id: str):
+    async def get_dynamic(self, dynamic_id: str) -> dict[str, Any]:
         """Get dynamic data from API."""
         api = (
             f"https://api.bilibili.com/x/polymer/web-dynamic/v1/detail?id={dynamic_id}"

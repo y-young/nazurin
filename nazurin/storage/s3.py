@@ -5,6 +5,7 @@ from minio import Minio
 
 from nazurin.config import MAX_PARALLEL_UPLOAD, env
 from nazurin.models import File
+from nazurin.storage import StorageDriver
 from nazurin.utils import logger
 from nazurin.utils.decorators import async_wrap
 from nazurin.utils.helpers import run_in_pool
@@ -18,7 +19,7 @@ with env.prefixed("S3_"):
     BUCKET = env.str("BUCKET", default="nazurin")
 
 
-class S3:
+class S3(StorageDriver):
     """S3 driver"""
 
     client = Minio(
@@ -30,13 +31,13 @@ class S3:
     )
 
     @async_wrap
-    def check_bucket(self):
+    def check_bucket(self) -> None:
         if not S3.client.bucket_exists(BUCKET):
             S3.client.make_bucket(BUCKET)
             logger.info("Bucket created: {}", BUCKET)
 
     @async_wrap
-    def upload(self, file: File):
+    def upload(self, file: File) -> None:
         S3.client.fput_object(
             bucket_name=BUCKET,
             object_name=pathlib.Path(file.destination, file.name).as_posix(),
@@ -45,10 +46,8 @@ class S3:
             or "application/octet-stream",
         )
 
-    async def store(self, files: list[File]):
+    async def store(self, files: list[File]) -> None:
         await self.check_bucket()
 
         tasks = [self.upload(file) for file in files]
         await run_in_pool(tasks, MAX_PARALLEL_UPLOAD)
-
-        return True

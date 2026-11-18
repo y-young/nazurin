@@ -1,3 +1,5 @@
+from typing import Self
+
 from cloudant.client import Cloudant as CloudantBase
 from requests.adapters import HTTPAdapter
 
@@ -14,7 +16,7 @@ with env.prefixed("CLOUDANT_"):
 class Cloudant(DatabaseDriver):
     """Cloudant driver of IBM Cloud."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Connect to database."""
         self.client = CloudantBase.iam(
             USERNAME,
@@ -24,48 +26,50 @@ class Cloudant(DatabaseDriver):
         )
         self.client.connect()
         self.db = self.client[DATABASE]
-        self._partition = None
-        self._document = None
+        self._partition: str | None = None
+        self._document: str | None = None
 
-    def collection(self, key):
+    def collection(self, key: str) -> Self:
         self._partition = str(key)
         return self
 
-    def document(self, key=None):
+    def document(self, key: str | int | None = None) -> Self:
         self._document = str(key)
         return self
 
     @async_wrap
-    def get(self):
+    def get(self) -> dict | None:
         try:
             return self.db[self._id()]
         except KeyError:
             return None
 
     @async_wrap
-    def exists(self):
+    def exists(self) -> bool:
         return self._id() in self.db
 
     @async_wrap
-    def insert(self, key, data):
+    def insert(self, key: str | int | None, data: dict) -> None:
         self._document = str(key)
         data["_id"] = self._id()
-        return self.db.create_document(data)
+        self.db.create_document(data)
 
     @async_wrap
-    def update(self, data):
+    def update(self, data: dict) -> None:
         doc = self.db[self._id()]
         doc.update(data)
-        return doc.save()
+        doc.save()
 
     @async_wrap
-    def delete(self):
+    def delete(self) -> None:
         doc = self.db[self._id()]
-        return doc.delete()
+        doc.delete()
 
-    def _id(self):
+    def _id(self) -> str:
+        assert self._partition is not None
+        assert self._document is not None
         return ":".join((self._partition, self._document))
 
-    def __del__(self):
+    def __del__(self) -> None:
         """Disconnect from database."""
         self.client.disconnect()

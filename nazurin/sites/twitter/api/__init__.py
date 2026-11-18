@@ -10,7 +10,7 @@ class Twitter:
     syndication = SyndicationAPI()
     web = WebAPI()
 
-    async def fetch(self, status_id: int) -> Illust:
+    async def fetch(self, status_id: str) -> Illust:
         """Fetch & return tweet images and information."""
         if API == TwitterAPI.SYNDICATION:
             return await Twitter.syndication.fetch(status_id)

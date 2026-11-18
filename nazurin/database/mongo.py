@@ -18,7 +18,7 @@ from nazurin.utils.exceptions import NazurinError
 class Mongo(DatabaseDriver):
     """MongoDB driver for MongoDB Atlas or local server."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Load credentials and initialize client."""
         self.db = self.get_database()
         self._collection: AsyncCollection | None = None
@@ -48,25 +48,22 @@ class Mongo(DatabaseDriver):
         count = await self._collection.count_documents({"_id": self._document}, limit=1)
         return count > 0
 
-    async def insert(self, key: str | int | None, data: dict) -> bool:
+    async def insert(self, key: str | int | None, data: dict) -> None:
         if key:
             data["_id"] = key
         assert self._collection is not None
         try:
-            result = await self._collection.insert_one(data)
-            return result.acknowledged
+            await self._collection.insert_one(data)
         except DuplicateKeyError as error:
             raise NazurinError("Already exists in database.") from error
 
-    async def update(self, data: dict) -> bool:
+    async def update(self, data: dict) -> None:
         assert self._collection is not None
-        result = await self._collection.update_one(
+        await self._collection.update_one(
             {"_id": self._document},
             {"$set": data},
         )
-        return result.modified_count == 1
 
-    async def delete(self) -> bool:
+    async def delete(self) -> None:
         assert self._collection is not None
-        result = await self._collection.delete_one({"_id": self._document})
-        return result.deleted_count == 1
+        await self._collection.delete_one({"_id": self._document})

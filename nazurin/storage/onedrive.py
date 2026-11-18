@@ -2,6 +2,7 @@ import asyncio
 import os
 import pathlib
 import time
+from typing import Any
 from urllib.parse import quote
 
 from humanize import naturalsize
@@ -9,6 +10,7 @@ from humanize import naturalsize
 from nazurin.config import MAX_PARALLEL_UPLOAD, NAZURIN_DATA, STORAGE_DIR, env
 from nazurin.database import Database
 from nazurin.models import File
+from nazurin.storage import StorageDriver
 from nazurin.utils import Request, logger
 from nazurin.utils.decorators import Cache, network_retry
 from nazurin.utils.exceptions import NazurinError
@@ -25,19 +27,19 @@ BASE_URL = "https://graph.microsoft.com/v1.0"
 UPLOAD_CHUNK_SIZE = 16 * 320 * 1024  # 5MB
 
 
-class OneDrive:
+class OneDrive(StorageDriver):
     """OneDrive driver."""
 
     db = Database().driver()
     collection = db.collection(NAZURIN_DATA)
     document = collection.document(OD_DOCUMENT)
 
-    access_token = None
-    refresh_token = None
-    expires_at = 0
-    folder_id = None
+    access_token: str | None = None
+    refresh_token: str | None = None
+    expires_at: float = 0
+    folder_id: str | None = None
 
-    async def upload(self, file: File):
+    async def upload(self, file: File) -> None:
         """
         Resumable multipart upload.
         Docs:\
@@ -59,7 +61,7 @@ class OneDrive:
         # upload
         await self.stream_upload(file, response["uploadUrl"])
 
-    async def store(self, files: list[File]):
+    async def store(self, files: list[File]) -> None:
         await self.require_auth()
 
         # Create necessary folders in advance
@@ -76,8 +78,8 @@ class OneDrive:
         await self.require_auth()
         # https://docs.microsoft.com/zh-cn/graph/api/driveitem-list-children?view=graph-rest-1.0&tabs=http
         url = f"{BASE_URL}/me/drive/root/children"
-        folders = dict(await self._request("GET", url))
-        folders = folders.get("value")
+        response = await self._request("GET", url)
+        folders = response["value"]
         for folder in folders:
             if folder["name"] == name:
                 return folder["id"]
@@ -101,7 +103,7 @@ class OneDrive:
 
     @network_retry
     @Cache.lru()
-    async def ensure_existence(self, path: str):
+    async def ensure_existence(self, path: str | os.PathLike[str]) -> str:
         """
         Ensure the given path exists under `OD_FOLDER`
         and return the ID of the innermost folder.
@@ -117,7 +119,7 @@ class OneDrive:
         result = await self._request("PATCH", url, json=body)
         return result["id"]
 
-    async def require_auth(self):
+    async def require_auth(self) -> None:
         # https://docs.microsoft.com/zh-cn/azure/active-directory/develop/v2-oauth2-auth-code-flow
         if self.access_token and self.expires_at > time.time():
             # Logged in, access_token not expired
@@ -140,7 +142,7 @@ class OneDrive:
             await self.auth(initialize=True)
 
     @network_retry
-    async def auth(self, *, initialize=False):
+    async def auth(self, *, initialize: bool = False) -> None:
         # https://docs.microsoft.com/zh-cn/azure/active-directory/develop/v2-oauth2-auth-code-flow
         url = "https://login.microsoftonline.com/common/oauth2/v2.0/token"
         data = {
@@ -172,7 +174,7 @@ class OneDrive:
             await self.document.update(credentials)
             logger.info("OneDrive access token updated")
 
-    async def get_destination(self):
+    async def get_destination(self) -> None:
         if self.folder_id:
             return
         # Try to find the folder and its id
@@ -184,7 +186,13 @@ class OneDrive:
         logger.info("OneDrive folder ID cached")
 
     @network_retry
-    async def _request(self, method, url, headers=None, **kwargs):
+    async def _request(
+        self,
+        method: str,
+        url: str,
+        headers: dict[str, str] | None = None,
+        **kwargs,
+    ) -> dict[str, Any]:
         # make a request with access token
         _headers = self.with_credentials(headers)
         _headers["Content-Type"] = "application/json"
@@ -199,13 +207,17 @@ class OneDrive:
             if not response.ok:
                 logger.error(await response.text())
             response.raise_for_status()
-            if "application/json" in response.headers["Content-Type"]:
-                return await response.json()
-            return await response.text()
+            if "application/json" in response.headers.get("Content-Type", ""):
+                result = await response.json()
+                if isinstance(result, dict):
+                    return result
+            raise NazurinError(
+                "OneDrive returned an invalid response: expected a JSON object."
+            )
 
-    async def stream_upload(self, file: File, url: str):
+    async def stream_upload(self, file: File, url: str) -> None:
         @network_retry
-        async def upload_chunk(url: str, chunk: bytes):
+        async def upload_chunk(url: str, chunk: bytes) -> None:
             async with session.put(url, data=chunk) as response:
                 if not response.ok:
                     logger.error(await response.text())
@@ -214,6 +226,8 @@ class OneDrive:
         headers = self.with_credentials()
         range_start = 0
         total_size = await file.size()
+        if total_size is None:
+            raise NazurinError(f"Cannot upload missing file: {file.path}")
         total_size_str = naturalsize(total_size, binary=True)
         logger.info(
             "[File {}] Start upload, total size: {}...",
@@ -239,11 +253,13 @@ class OneDrive:
                 )
         logger.info("[File {}] Upload completed", file.name)
 
-    def with_credentials(self, headers: dict | None = None) -> dict:
+    def with_credentials(self, headers: dict[str, str] | None = None) -> dict[str, str]:
         """
         Add credentials to the request header.
         """
 
+        if not self.access_token:
+            raise NazurinError("OneDrive access token is missing.")
         _headers = {
             "Accept": "application/json",
             "Authorization": "Bearer " + self.access_token,
@@ -253,7 +269,7 @@ class OneDrive:
         return _headers
 
     @staticmethod
-    def encode_path(_path: os.PathLike) -> str:
+    def encode_path(_path: str | os.PathLike[str]) -> str:
         """
         Sanitize and encode the given path to a valid URL to address drive items.
 

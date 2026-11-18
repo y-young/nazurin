@@ -31,7 +31,7 @@ TG_GROUP_SIZE_LIMIT = 50 * 1024 * 1024  # 50 MB
 class NazurinBot(Bot):
     send_message = retry_after(Bot.send_message)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, **kwargs) -> None:
         session = AiohttpSession(proxy=config.PROXY) if config.PROXY else None
         super().__init__(
             *args,
@@ -44,14 +44,14 @@ class NazurinBot(Bot):
         self.storage = Storage()
         self.cleanup_task = None
 
-    def init(self):
+    def init(self) -> None:
         self.sites.load()
         self.storage.load()
 
-    async def on_startup(self):
+    async def on_startup(self) -> None:
         self.cleanup_task = asyncio.create_task(self.cleanup_temp_dir())
 
-    async def on_shutdown(self):
+    async def on_shutdown(self) -> None:
         if self.cleanup_task:
             self.cleanup_task.cancel()
 
@@ -63,16 +63,16 @@ class NazurinBot(Bot):
         caption: str,
         chat_id: int,
         reply_to: int | None = None,
-    ):
+    ) -> None:
         imgs[0].caption = caption
-        await self.send_media_group(chat_id, imgs, reply_to_message_id=reply_to)
+        await self.send_media_group(chat_id, list(imgs), reply_to_message_id=reply_to)
 
     async def send_photos(
         self,
         illust: Illust,
         chat_id: int,
         reply_to: int | None = None,
-    ):
+    ) -> None:
         caption = sanitize_caption(illust.caption)
         groups = []
         imgs = illust.images
@@ -108,11 +108,14 @@ class NazurinBot(Bot):
         illust: Illust,
         message: Message | None = None,
         chat_id: int | None = None,
-    ):
+    ) -> None:
         reply_to = message.message_id if message else None
-        if not chat_id:
+        if chat_id is None:
+            if message is None:
+                raise NazurinError("A message or chat ID is required.")
             chat_id = message.chat.id
-        elif chat_id != reply_to:  # Sending to different chat, can't reply
+        elif message is not None and chat_id != message.chat.id:
+            # Sending to a different chat, can't reply to the original message.
             reply_to = None
         try:
             if isinstance(illust, Ugoira):
@@ -131,7 +134,9 @@ class NazurinBot(Bot):
 
     @retry_after
     @flags.chat_action(ChatAction.UPLOAD_DOCUMENT)
-    async def send_doc(self, file: File, chat_id, message_id=None):
+    async def send_doc(
+        self, file: File, chat_id: int, message_id: int | None = None
+    ) -> None:
         await self.send_document(
             chat_id,
             FSInputFile(file.path),
@@ -142,14 +147,16 @@ class NazurinBot(Bot):
         self,
         illust: Illust,
         message: Message | None = None,
-        chat_id=None,
-    ):
-        if message:
-            message_id = message.message_id
-            if not chat_id:
-                chat_id = message.chat.id
-        else:
-            message_id = None  # Sending to channel, no message to reply
+        chat_id: int | None = None,
+    ) -> None:
+        message_id = message.message_id if message else None
+        if chat_id is None:
+            if message is None:
+                raise NazurinError("A message or chat ID is required.")
+            chat_id = message.chat.id
+        elif message is not None and chat_id != message.chat.id:
+            # Sending to a different chat, can't reply to the original message.
+            message_id = None
         for file in illust.all_files:
             await self.send_doc(file, chat_id, message_id)
 
@@ -158,7 +165,8 @@ class NazurinBot(Bot):
         urls: list[str],
         illust: Illust,
         message: Message | None = None,
-    ):
+    ) -> None:
+        assert config.GALLERY_ID is not None
         if isinstance(illust, Ugoira):
             await self.send_illust(illust, message, config.GALLERY_ID)
         elif (
@@ -180,7 +188,7 @@ class NazurinBot(Bot):
         self,
         urls: list[str],
         message: Message | None = None,
-    ):
+    ) -> bool:
         result = self.sites.match(urls)
         if not result:
             raise NazurinError("No source matched")
@@ -207,7 +215,7 @@ class NazurinBot(Bot):
         await collection.insert(document.id, document.data)
         return True
 
-    async def cleanup_temp_dir(self):
+    async def cleanup_temp_dir(self) -> None:
         if config.CLEANUP_INTERVAL == 0:
             return
         while True:

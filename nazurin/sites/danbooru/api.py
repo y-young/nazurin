@@ -3,6 +3,7 @@ import re
 from datetime import datetime
 from http import HTTPStatus
 from os import path
+from typing import Any
 
 from pybooru import Danbooru as DanbooruBase
 from pybooru import PybooruHTTPError
@@ -19,7 +20,7 @@ MAX_CHARACTER_COUNT = 5
 
 
 class Danbooru:
-    def __init__(self, site="danbooru"):
+    def __init__(self, site: str = "danbooru") -> None:
         """Set Danbooru site."""
         self.site = site
         self.api = DanbooruBase(site)
@@ -125,7 +126,7 @@ class Danbooru:
         )
 
     @staticmethod
-    def _get_names(post) -> tuple[str, str]:
+    def _get_names(post: dict[str, Any]) -> tuple[str, str]:
         """
         Build title and filename like that one when downloading on the website,
         usually in the form of "{characters} ({copyrights}) drawn by {artists}".

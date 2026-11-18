@@ -14,11 +14,13 @@ danbooru = Danbooru()
     args="POST_ID",
     description="View Danbooru post",
 )
-async def danbooru_view(message: Message, command: CommandObject):
+async def danbooru_view(message: Message, command: CommandObject) -> None:
+    if command.args is None:
+        raise InvalidCommandUsageError("danbooru")
     try:
         post_id = int(command.args)
-    except (IndexError, ValueError, TypeError) as e:
-        raise InvalidCommandUsageError("danbooru") from e
+    except ValueError as error:
+        raise InvalidCommandUsageError("danbooru") from error
     if post_id <= 0:
         await message.reply("Invalid post id!")
         return
@@ -31,11 +33,13 @@ async def danbooru_view(message: Message, command: CommandObject):
     args="POST_ID",
     description="Download Danbooru post",
 )
-async def danbooru_download(message: Message, command: CommandObject):
+async def danbooru_download(message: Message, command: CommandObject) -> None:
+    if command.args is None:
+        raise InvalidCommandUsageError("danbooru_download")
     try:
         post_id = int(command.args)
-    except (IndexError, ValueError, TypeError) as e:
-        raise InvalidCommandUsageError("danbooru_download") from e
+    except ValueError as error:
+        raise InvalidCommandUsageError("danbooru_download") from error
     if post_id <= 0:
         await message.reply("Invalid post id!")
         return

@@ -43,10 +43,10 @@ class CommandsManager:
 
     def register(
         self,
-        *custom_filters,
-        args="",
-        description="",
-        help_text="",
+        *custom_filters: object,
+        args: str = "",
+        description: str = "",
+        help_text: str = "",
     ) -> None:
         names = self.resolve_names(*custom_filters)
         if not names:
@@ -59,7 +59,7 @@ class CommandsManager:
         )
         self.commands.append(command)
 
-    def resolve_names(self, *custom_filters) -> list[str]:
+    def resolve_names(self, *custom_filters: object) -> list[str]:
         names = []
         for custom_filter in custom_filters:
             if isinstance(custom_filter, Command):

@@ -1,5 +1,6 @@
 import os
 from http import HTTPStatus
+from typing import Any
 from urllib.parse import urlparse
 
 from nazurin.models import Caption, Illust, Image
@@ -11,7 +12,7 @@ from .config import API_KEY, DESTINATION, FILENAME, USER_ID
 
 
 class Gelbooru:
-    async def get_post(self, post_id: int):
+    async def get_post(self, post_id: int) -> dict[str, Any]:
         """Fetch an post."""
         api = (
             "https://gelbooru.com/index.php?page=dapi&s=post&q=index&json=1&id="
@@ -38,7 +39,7 @@ class Gelbooru:
         caption = self.build_caption(post)
         return Illust(int(post_id), imgs, caption, post)
 
-    def get_images(self, post) -> list[Image]:
+    def get_images(self, post: dict[str, Any]) -> list[Image]:
         """Get images from post."""
         url = post["file_url"]
         imgs = []
@@ -74,7 +75,7 @@ class Gelbooru:
         return (DESTINATION.format_map(context), filename + extension)
 
     @staticmethod
-    def build_caption(post) -> Caption:
+    def build_caption(post: dict[str, Any]) -> Caption:
         tags = post["tags"].split(" ")
         tag_string = ""
         for tag in tags:
@@ -90,7 +91,7 @@ class Gelbooru:
         )
 
     @staticmethod
-    def get_thumbnail(post) -> str | None:
+    def get_thumbnail(post: dict[str, Any]) -> str | None:
         """
         Get thumbnail URL from post['file_url'].
         eg:
