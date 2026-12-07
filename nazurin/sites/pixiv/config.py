@@ -12,6 +12,7 @@ PRIORITY = 10
 
 COLLECTION = "pixiv"
 DOCUMENT = "pixiv"
+DEFAULT_FILENAME = "{id}_p{page} - {title} - {user[name]}({user[id]})"
 
 with env.prefixed("PIXIV_"):
     REFRESH_TOKEN: str = env.str("TOKEN", default=None)
@@ -27,9 +28,6 @@ with env.prefixed("PIXIV_"):
 
     with env.prefixed("FILE_"):
         DESTINATION: str = env.str("PATH", default="Pixiv")
-        FILENAME: str = env.str(
-            "NAME",
-            default="{filename} - {title} - {user[name]}({user[id]})",
-        )
+        FILENAME: str = env.str("NAME", default=DEFAULT_FILENAME)
 
 HEADERS = {"Referer": "https://app-api.pixiv.net/"}

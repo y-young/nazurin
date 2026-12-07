@@ -56,7 +56,7 @@
 
 ### PIXIV_FILE_NAME
 
-:material-lightbulb-on: 可选，默认为 `{filename} - {title} - {user[name]}({user[id]})`
+:material-lightbulb-on: 可选，默认为 `{id}_p{page} - {title} - {user[name]}({user[id]})`
 
 文件名称。
 
@@ -87,7 +87,7 @@ _此处只列出常用项。_
     "name": "画师名称"
   },
   "total_bookmarks": "收藏总数",
-  "filename": "原始文件名称，不含扩展名，如12345_p0",
+  "filename": "图片 URL 中的原始文件名，不含扩展名，如 123456789_p0 或 123456789-0123456789abcdef0123456789abcdef_p0",
   "page": "单张图片在所有图片中的顺序，从零开始"
 }
 ```
