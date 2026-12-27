@@ -8,6 +8,7 @@ from nazurin.utils.exceptions import NazurinError
 from nazurin.utils.helpers import fromasctimeformat
 
 from .config import API_KEY, DESTINATION, FILENAME, USER_ID
+from .models import GelbooruIllust, GelbooruImage, post_url
 
 
 class Gelbooru:
@@ -36,7 +37,7 @@ class Gelbooru:
         post = await self.get_post(post_id)
         imgs = self.get_images(post)
         caption = self.build_caption(post)
-        return Illust(int(post_id), imgs, caption, post)
+        return GelbooruIllust(int(post_id), imgs, caption, post)
 
     def get_images(self, post) -> list[Image]:
         """Get images from post."""
@@ -44,13 +45,14 @@ class Gelbooru:
         imgs = []
         destination, filename = self.get_storage_dest(post)
         imgs.append(
-            Image(
+            GelbooruImage(
                 filename,
                 url,
                 destination,
                 self.get_thumbnail(post),
                 width=post["width"],
                 height=post["height"],
+                referer=post_url(post["id"]),
             ),
         )
         return imgs
@@ -83,8 +85,7 @@ class Gelbooru:
             {
                 "title": post["title"],
                 "source": post["source"],
-                "url": "https://gelbooru.com/index.php"
-                f"?page=post&s=view&id={post['id']}",
+                "url": post_url(post["id"]),
                 "tags": tag_string,
             },
         )
