@@ -56,7 +56,7 @@ Storage path for downloaded artworks.
 
 ### PIXIV_FILE_NAME
 
-:material-lightbulb-on: Optional, defaults to `{filename} - {title} - {user[name]}({user[id]})`
+:material-lightbulb-on: Optional, defaults to `{id}_p{page} - {title} - {user[name]}({user[id]})`
 
 File name for downloaded artworks.
 
@@ -87,7 +87,7 @@ _Only common used ones are listed._
     "name": "Illustrator name"
   },
   "total_bookmarks": "Total bookmark count",
-  "filename": "Original filename without extension, e.g. 12345_p0",
+  "filename": "Original filename from the image URL without the extension, such as 123456789_p0 or 123456789-0123456789abcdef0123456789abcdef_p0",
   "page": "Single image position among all images, starting from 0"
 }
 ```

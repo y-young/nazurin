@@ -140,6 +140,7 @@ class NazurinBot(Bot):
         await self.send_document(
             chat_id,
             FSInputFile(file.path),
+            disable_content_type_detection=True,
             reply_to_message_id=message_id,
         )
 
