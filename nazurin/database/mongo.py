@@ -60,11 +60,17 @@ class Mongo(DatabaseDriver):
 
     async def update(self, data: dict) -> None:
         assert self._collection is not None
-        await self._collection.update_one(
+        result = await self._collection.update_one(
             {"_id": self._document},
             {"$set": data},
         )
+        if not result.acknowledged:
+            raise NazurinError("MongoDB did not acknowledge the update.")
+        if result.matched_count == 0:
+            raise NazurinError("Document not found.")
 
     async def delete(self) -> None:
         assert self._collection is not None
-        await self._collection.delete_one({"_id": self._document})
+        result = await self._collection.delete_one({"_id": self._document})
+        if not result.acknowledged:
+            raise NazurinError("MongoDB did not acknowledge the deletion.")

@@ -5,7 +5,7 @@ from tinydb import Query, TinyDB
 
 from nazurin.config import DATA_DIR
 from nazurin.database import DatabaseDriver
-from nazurin.utils.exceptions import AlreadyExistsError
+from nazurin.utils.exceptions import AlreadyExistsError, NazurinError
 from nazurin.utils.helpers import ensure_existence
 
 
@@ -48,7 +48,9 @@ class Local(DatabaseDriver):
     async def update(self, data: dict) -> None:
         assert self.db is not None
         document = Query()
-        self.db.update(data, document.key == self._key)
+        updated_ids = self.db.update(data, document.key == self._key)
+        if not updated_ids:
+            raise NazurinError("Document not found.")
 
     async def delete(self) -> None:
         assert self.db is not None
