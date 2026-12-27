@@ -63,11 +63,11 @@ class Bilibili:
         for index, pic in enumerate(draw_items):
             url = pic["src"]
             destination, filename = Bilibili.get_storage_dest(item, pic, index)
-            size = pic["size"] * 1024  # size returned by API is in KB
-            # Sometimes it returns a wrong size that is not in whole bytes,
-            # in this case we just ignore it.
-            if size % 1 != 0:
-                size = None
+            size_kib = float(pic["size"])
+            size_bytes = size_kib * 1024
+            # Whole-KiB strings can be rounded. Let Image measure the file instead.
+            rounded = isinstance(pic["size"], str) and size_kib.is_integer()
+            size = int(size_bytes) if not rounded and size_bytes.is_integer() else None
             imgs.append(
                 Image(
                     filename,
@@ -75,8 +75,8 @@ class Bilibili:
                     destination,
                     url + "@518w.jpg",
                     size,
-                    pic["width"],
-                    pic["height"],
+                    int(pic["width"]),
+                    int(pic["height"]),
                 ),
             )
         return imgs
@@ -89,7 +89,7 @@ class Bilibili:
 
         url = pic["src"]
         timestamp = datetime.fromtimestamp(
-            item["modules"]["module_author"]["pub_ts"],
+            int(item["modules"]["module_author"]["pub_ts"]),
             tz=timezone.utc,
         )
         basename = os.path.basename(url)
