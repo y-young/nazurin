@@ -5,6 +5,7 @@ from tinydb import Query, TinyDB
 
 from nazurin.config import DATA_DIR
 from nazurin.database import DatabaseDriver
+from nazurin.utils.exceptions import AlreadyExistsError
 from nazurin.utils.helpers import ensure_existence
 
 
@@ -37,10 +38,11 @@ class Local(DatabaseDriver):
         document = Query()
         return self.db.contains(document.key == self._key)
 
-    async def insert(self, key: str | int | None, data: dict) -> None:
+    async def insert(self, key: str | int, data: dict) -> None:
         assert self.db is not None
-        if key:
-            data["key"] = key
+        if self.db.contains(Query().key == key):
+            raise AlreadyExistsError
+        data["key"] = key
         self.db.insert(data)
 
     async def update(self, data: dict) -> None:

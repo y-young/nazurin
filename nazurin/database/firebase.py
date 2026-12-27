@@ -5,9 +5,11 @@ from typing import TYPE_CHECKING, Self
 
 import firebase_admin
 from firebase_admin import credentials, firestore_async
+from google.api_core.exceptions import Aborted, Conflict
 
 from nazurin.config import env
 from nazurin.database import DatabaseDriver
+from nazurin.utils.exceptions import AlreadyExistsError
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
@@ -38,7 +40,7 @@ class Firebase(DatabaseDriver):
         self._collection = self.db.collection(str(key))
         return self
 
-    def document(self, key: str | int | None = None) -> Self:
+    def document(self, key: str | int) -> Self:
         assert self._collection is not None
         self._document = self._collection.document(str(key))
         return self
@@ -59,12 +61,15 @@ class Firebase(DatabaseDriver):
         document = await self._document.get()
         return document.exists
 
-    async def insert(self, key: str | int | None, data: dict) -> None:
+    async def insert(self, key: str | int, data: dict) -> None:
         assert self._collection is not None
-        if key:
-            await self._collection.document(str(key)).set(data)
-        else:
-            await self._collection.add(data)
+        try:
+            await self._collection.document(str(key)).create(data)
+        except Aborted:
+            # Firestore also classifies aborted transactions as conflicts.
+            raise
+        except Conflict as error:
+            raise AlreadyExistsError from error
 
     async def update(self, data: dict) -> None:
         assert self._document is not None

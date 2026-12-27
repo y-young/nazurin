@@ -33,7 +33,11 @@ class DatabaseDriver:
     async def exists(self) -> bool:
         raise NotImplementedError
 
-    async def insert(self, key: str | int | None, data: dict) -> None:
+    async def insert(self, key: str | int, data: dict) -> None:
+        """Insert a new document, raising AlreadyExistsError for duplicate keys.
+
+        Return only when the database acknowledges the insert.
+        """
         raise NotImplementedError
 
     async def update(self, data: dict) -> None:

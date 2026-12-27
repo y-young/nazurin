@@ -1,11 +1,14 @@
+from http import HTTPStatus
 from typing import Self
 
 from cloudant.client import Cloudant as CloudantBase
+from cloudant.error import CloudantDatabaseException
 from requests.adapters import HTTPAdapter
 
 from nazurin.config import RETRIES, env
 from nazurin.database import DatabaseDriver
 from nazurin.utils.decorators import async_wrap
+from nazurin.utils.exceptions import AlreadyExistsError
 
 with env.prefixed("CLOUDANT_"):
     USERNAME = env.str("USER")
@@ -33,7 +36,7 @@ class Cloudant(DatabaseDriver):
         self._partition = str(key)
         return self
 
-    def document(self, key: str | int | None = None) -> Self:
+    def document(self, key: str | int) -> Self:
         self._document = str(key)
         return self
 
@@ -49,10 +52,15 @@ class Cloudant(DatabaseDriver):
         return self._id() in self.db
 
     @async_wrap
-    def insert(self, key: str | int | None, data: dict) -> None:
-        self._document = str(key)
+    def insert(self, key: str | int, data: dict) -> None:
+        self.document(key)
         data["_id"] = self._id()
-        self.db.create_document(data)
+        try:
+            self.db.create_document(data, throw_on_exists=True)
+        except CloudantDatabaseException as error:
+            if error.status_code != HTTPStatus.CONFLICT:
+                raise
+            raise AlreadyExistsError from error
 
     @async_wrap
     def update(self, data: dict) -> None:

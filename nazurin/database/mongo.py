@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 from nazurin.config import env
 from nazurin.database import DatabaseDriver
-from nazurin.utils.exceptions import NazurinError
+from nazurin.utils.exceptions import AlreadyExistsError, NazurinError
 
 
 class Mongo(DatabaseDriver):
@@ -48,14 +48,15 @@ class Mongo(DatabaseDriver):
         count = await self._collection.count_documents({"_id": self._document}, limit=1)
         return count > 0
 
-    async def insert(self, key: str | int | None, data: dict) -> None:
-        if key:
-            data["_id"] = key
+    async def insert(self, key: str | int, data: dict) -> None:
         assert self._collection is not None
+        data["_id"] = key
         try:
-            await self._collection.insert_one(data)
+            result = await self._collection.insert_one(data)
         except DuplicateKeyError as error:
-            raise NazurinError("Already exists in database.") from error
+            raise AlreadyExistsError from error
+        if not result.acknowledged:
+            raise NazurinError("MongoDB did not acknowledge the insert.")
 
     async def update(self, data: dict) -> None:
         assert self._collection is not None
