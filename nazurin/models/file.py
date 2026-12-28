@@ -1,6 +1,7 @@
 import os
 import pathlib
 from dataclasses import dataclass, field
+from uuid import uuid4
 
 import aiofiles
 import aiofiles.os
@@ -82,7 +83,15 @@ class File:
             return await self.size()
         await ensure_existence_async(os.path.dirname(self.path) or TEMP_DIR)
         logger.info("Downloading {} to {}...", self.url, self.path)
-        await session.download(self.url, self.path)
+        # Download to a temporary file first, otherwise a partial file left by
+        # an interrupted download will be regarded as already downloaded on retry
+        temp_path = os.path.join(self.local_dir, f"{uuid4().hex}.tmp")
+        try:
+            await session.download(self.url, temp_path)
+            await aiofiles.os.replace(temp_path, self.path)
+        finally:
+            if await aiofiles.os.path.exists(temp_path):
+                await aiofiles.os.remove(temp_path)
         size = await self.size()
         logger.info("Downloaded to {}, size = {}", self.path, size)
         return size
