@@ -103,20 +103,29 @@ class NazurinBot(Bot):
         for group in groups:
             await self.send_single_group(group, caption, chat_id, reply_to)
 
+    @staticmethod
+    def _resolve_chat(
+        message: Message | None,
+        chat_id: int | None,
+    ) -> tuple[int, int | None]:
+        if message is None:
+            if chat_id is None:
+                raise NazurinError("A message or chat ID is required.")
+            return chat_id, None
+
+        if chat_id is not None and chat_id != message.chat.id:
+            # Can't reply to a message in a different chat.
+            return chat_id, None
+
+        return message.chat.id, message.message_id
+
     async def send_illust(
         self,
         illust: Illust,
         message: Message | None = None,
         chat_id: int | None = None,
     ) -> None:
-        reply_to = message.message_id if message else None
-        if chat_id is None:
-            if message is None:
-                raise NazurinError("A message or chat ID is required.")
-            chat_id = message.chat.id
-        elif message is not None and chat_id != message.chat.id:
-            # Sending to a different chat, can't reply to the original message.
-            reply_to = None
+        chat_id, reply_to = self._resolve_chat(message, chat_id)
         try:
             if isinstance(illust, Ugoira):
                 # Note: Videos have a 50MB limit, but we only resize images for now
@@ -150,16 +159,9 @@ class NazurinBot(Bot):
         message: Message | None = None,
         chat_id: int | None = None,
     ) -> None:
-        message_id = message.message_id if message else None
-        if chat_id is None:
-            if message is None:
-                raise NazurinError("A message or chat ID is required.")
-            chat_id = message.chat.id
-        elif message is not None and chat_id != message.chat.id:
-            # Sending to a different chat, can't reply to the original message.
-            message_id = None
+        chat_id, reply_to = self._resolve_chat(message, chat_id)
         for file in illust.all_files:
-            await self.send_doc(file, chat_id, message_id)
+            await self.send_doc(file, chat_id, reply_to)
 
     async def send_to_gallery(
         self,
