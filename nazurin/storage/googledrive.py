@@ -83,6 +83,13 @@ class GoogleDrive(StorageDriver):
         await run_in_pool(tasks, MAX_PARALLEL_UPLOAD)
 
     @staticmethod
+    def _get_folder_id(folder: GoogleDriveFile) -> str:
+        folder_id = folder.get("id")
+        if not isinstance(folder_id, str) or not folder_id:
+            raise NazurinError("Google Drive returned a folder without a valid ID.")
+        return folder_id
+
+    @staticmethod
     @Cache.lru()
     @async_wrap
     def find_folder(name: str, parent: str | None = None) -> str | None:
@@ -95,10 +102,7 @@ class GoogleDrive(StorageDriver):
         result = GoogleDrive.drive.ListFile(query).GetList()
         if not result:
             return None
-        folder_id = result[0].get("id")
-        if not isinstance(folder_id, str) or not folder_id:
-            raise NazurinError("Google Drive returned a folder without a valid ID.")
-        return folder_id
+        return GoogleDrive._get_folder_id(result[0])
 
     @staticmethod
     async def create_folder(name: str, parent: str | None = None) -> str:
@@ -109,10 +113,7 @@ class GoogleDrive(StorageDriver):
         }
         folder = await GoogleDrive.create_file(metadata)
         folder.Upload()
-        folder_id = folder.get("id")
-        if not isinstance(folder_id, str) or not folder_id:
-            raise NazurinError("Google Drive created a folder without a valid ID.")
-        return folder_id
+        return GoogleDrive._get_folder_id(folder)
 
     @staticmethod
     async def create_folders(path: str, parent: str | None = None) -> str:
