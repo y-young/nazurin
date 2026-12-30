@@ -1,6 +1,7 @@
 import os
 from contextlib import suppress
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from typing import Any
 
 from nazurin.models import Caption, Illust, Image
 from nazurin.utils import Request, logger
@@ -14,7 +15,7 @@ ERROR_NOT_FOUND = 4101147
 
 class Bilibili:
     @network_retry
-    async def get_dynamic(self, dynamic_id: str):
+    async def get_dynamic(self, dynamic_id: str) -> dict[str, Any]:
         """Get dynamic data from API."""
         api = (
             f"https://api.bilibili.com/x/polymer/web-dynamic/v1/detail?id={dynamic_id}"
@@ -67,7 +68,7 @@ class Bilibili:
             size_bytes = size_kib * 1024
             # Whole-KiB strings can be rounded. Let Image measure the file instead.
             rounded = isinstance(pic["size"], str) and size_kib.is_integer()
-            size = int(size_bytes) if not rounded and size_bytes.is_integer() else None
+            size = int(size_bytes) if not rounded and size_bytes % 1 == 0 else None
             imgs.append(
                 Image(
                     filename,
@@ -90,7 +91,7 @@ class Bilibili:
         url = pic["src"]
         timestamp = datetime.fromtimestamp(
             int(item["modules"]["module_author"]["pub_ts"]),
-            tz=timezone.utc,
+            tz=UTC,
         )
         basename = os.path.basename(url)
         filename, extension = os.path.splitext(basename)

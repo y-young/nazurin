@@ -3,18 +3,19 @@ import os
 from datetime import datetime
 from urllib.parse import unquote
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
 from nazurin.models import Caption, Illust, Image
 from nazurin.utils import Request
 from nazurin.utils.decorators import network_retry
+from nazurin.utils.exceptions import NazurinError
 
 from .config import DESTINATION, FILENAME
 
 
 class Zerochan:
     @network_retry
-    async def get_post(self, post_id: int):
+    async def get_post(self, post_id: int) -> dict:
         async with (
             Request() as request,
             request.get(
@@ -25,20 +26,32 @@ class Zerochan:
 
             # Override post_id if there's a redirection TODO: Check
             if response.history:
-                post_id = response.url.path[1:]
+                post_id = int(response.url.path[1:])
             response_text = await response.text()
 
         soup = BeautifulSoup(response_text, "html.parser")
-        info = soup.find("script", {"type": "application/ld+json"}).contents
-        info = json.loads("".join(info).replace("\\'", "'"))
+        metadata = soup.find("script", {"type": "application/ld+json"})
+        if not isinstance(metadata, Tag) or metadata.string is None:
+            raise NazurinError("Zerochan image metadata not found.")
+        info = json.loads(metadata.string.replace("\\'", "'"))
 
         name = info["name"].split(" #")[0]
         created_at = info["datePublished"]
         size = int(info["contentSize"][:-2]) * 1024
-        tags = {}
-        for tag in soup.find("ul", id="tags").find_all("li"):
-            tag_type = " ".join(tag["class"]).title()
-            tag_name = unquote(tag.find("a")["href"][1:]).replace("+", "_")
+        tag_list = soup.find("ul", id="tags")
+        if not isinstance(tag_list, Tag):
+            raise NazurinError("Zerochan tag list not found.")
+        tags: dict[str, str] = {}
+        for tag in tag_list.select("li"):
+            classes = tag.get("class")
+            link = tag.find("a")
+            if not isinstance(classes, list) or not isinstance(link, Tag):
+                raise NazurinError("Invalid Zerochan tag markup.")
+            href = link.get("href")
+            if not isinstance(href, str):
+                raise NazurinError("Zerochan tag link is missing a URL.")
+            tag_type = " ".join(classes).title()
+            tag_name = unquote(href[1:]).replace("+", "_")
             tags[tag_name] = tag_type
         post = {
             "id": int(post_id),
@@ -62,7 +75,7 @@ class Zerochan:
         return Illust(post_id, imgs, caption, post)
 
     @staticmethod
-    def get_images(post) -> list[Image]:
+    def get_images(post: dict) -> list[Image]:
         url = post["file_url"]
         destination, filename = Zerochan.get_storage_dest(post)
         return [
@@ -96,7 +109,7 @@ class Zerochan:
         return (DESTINATION.format_map(context), filename + extension)
 
     @staticmethod
-    def build_caption(post) -> Caption:
+    def build_caption(post: dict) -> Caption:
         """Build media caption from an post."""
         tag_string = artists = source = ""
         for tag, tag_type in post["tags"].items():

@@ -13,14 +13,14 @@ def post_url(post_id: int | str) -> str:
 class GelbooruImage(Image):
     referer: str
 
-    async def size(self, **kwargs):
+    async def size(self, **kwargs) -> int | None:
         headers = CIMultiDict(kwargs.pop("headers", None) or {})
         headers["Referer"] = self.referer
         return await super().size(headers=headers, **kwargs)
 
 
 class GelbooruIllust(Illust):
-    async def download(self, **kwargs):
+    async def download(self, **kwargs) -> None:
         headers = CIMultiDict(kwargs.pop("headers", None) or {})
         headers["Referer"] = post_url(self.id)
         await super().download(headers=headers, **kwargs)

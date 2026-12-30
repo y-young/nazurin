@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from pymongo import AsyncMongoClient
 from pymongo.errors import DuplicateKeyError
-from typing_extensions import Self
 
 if TYPE_CHECKING:
     from pymongo.asynchronous.collection import AsyncCollection
@@ -13,13 +12,13 @@ if TYPE_CHECKING:
 
 from nazurin.config import env
 from nazurin.database import DatabaseDriver
-from nazurin.utils.exceptions import NazurinError
+from nazurin.utils.exceptions import AlreadyExistsError, NazurinError
 
 
 class Mongo(DatabaseDriver):
     """MongoDB driver for MongoDB Atlas or local server."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Load credentials and initialize client."""
         self.db = self.get_database()
         self._collection: AsyncCollection | None = None
@@ -49,25 +48,29 @@ class Mongo(DatabaseDriver):
         count = await self._collection.count_documents({"_id": self._document}, limit=1)
         return count > 0
 
-    async def insert(self, key: str | int | None, data: dict) -> bool:
-        if key:
-            data["_id"] = key
+    async def insert(self, key: str | int, data: dict) -> None:
         assert self._collection is not None
+        data["_id"] = key
         try:
             result = await self._collection.insert_one(data)
-            return result.acknowledged
         except DuplicateKeyError as error:
-            raise NazurinError("Already exists in database.") from error
+            raise AlreadyExistsError from error
+        if not result.acknowledged:
+            raise NazurinError("MongoDB did not acknowledge the insert.")
 
-    async def update(self, data: dict) -> bool:
+    async def update(self, data: dict) -> None:
         assert self._collection is not None
         result = await self._collection.update_one(
             {"_id": self._document},
             {"$set": data},
         )
-        return result.modified_count == 1
+        if not result.acknowledged:
+            raise NazurinError("MongoDB did not acknowledge the update.")
+        if result.matched_count == 0:
+            raise NazurinError("Document not found.")
 
-    async def delete(self) -> bool:
+    async def delete(self) -> None:
         assert self._collection is not None
         result = await self._collection.delete_one({"_id": self._document})
-        return result.deleted_count == 1
+        if not result.acknowledged:
+            raise NazurinError("MongoDB did not acknowledge the deletion.")

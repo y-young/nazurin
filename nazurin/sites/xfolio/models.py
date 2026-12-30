@@ -1,9 +1,8 @@
 import os
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING
 
 import aiofiles.os
-import aiohttp
 from PIL import Image as PILImage
 
 from nazurin.models import Illust, Image
@@ -13,9 +12,12 @@ from nazurin.utils.decorators import async_wrap
 from . import config
 
 if TYPE_CHECKING:
+    from aiohttp.client import _RequestContextManager
+    from aiohttp.typedefs import StrOrURL
+
     from nazurin.utils.network import NazurinRequestSession
 
-FORMAT_EXTENSIONS: ClassVar[dict[str, str]] = {
+FORMAT_EXTENSIONS: dict[str, str] = {
     "JPEG": ".jpg",
     "PNG": ".png",
     "WEBP": ".webp",
@@ -39,11 +41,11 @@ def detect_image_extension(path: str | os.PathLike) -> str | None:
 
 
 class XfolioRequest(Request):
-    def __init__(self, referers: dict[str, str] | None = None, **kwargs):
+    def __init__(self, referers: dict[str, str] | None = None, **kwargs) -> None:
         super().__init__(**kwargs)
         self._referers = referers or {}
 
-    def get(self, url, **kwargs):
+    def get(self, url: "StrOrURL", **kwargs) -> "_RequestContextManager":
         referer = self._referers.get(str(url))
         if referer:
             headers = {"Referer": referer, **(kwargs.get("headers") or {})}
@@ -55,14 +57,14 @@ class XfolioRequest(Request):
 class XfolioImage(Image):
     referer: str | None = None
 
-    async def size(self, **kwargs):
+    async def size(self, **kwargs) -> int | None:
         headers = dict(kwargs.pop("headers", None) or {})
         if self.referer:
             headers.setdefault("Referer", self.referer)
         cookies = {**get_cookies(), **(kwargs.pop("cookies", None) or {})}
         return await super().size(headers=headers, cookies=cookies, **kwargs)
 
-    async def download(self, session: aiohttp.ClientSession):
+    async def download(self, session: "NazurinRequestSession") -> None:
         await super().download(session)
         real_ext = await detect_image_extension(self.path)
         stem, current_ext = os.path.splitext(self.name)
@@ -80,7 +82,7 @@ class XfolioIllust(Illust):
         *,
         request_class: "type[NazurinRequestSession]" = XfolioRequest,
         **kwargs,
-    ):
+    ) -> None:
         cookies = {**get_cookies(), **(kwargs.pop("cookies", None) or {})}
         if issubclass(request_class, XfolioRequest):
             referers = {

@@ -4,9 +4,9 @@ import os
 from http import HTTPStatus
 from urllib.parse import parse_qs, urlparse
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString, Tag
 
-from nazurin.models import Caption
+from nazurin.models import Caption, Image
 from nazurin.utils import Request, logger
 from nazurin.utils.decorators import network_retry
 from nazurin.utils.exceptions import NazurinError
@@ -18,6 +18,11 @@ REFERER = "https://xfolio.jp/"
 FULLSCALE_REFERER = (
     "https://xfolio.jp/fullscale_image?image_id={image_id}&work_id={work_id}"
 )
+
+
+def _attr(tag: Tag | None, name: str) -> str:
+    value = tag.get(name) if tag else None
+    return value if isinstance(value, str) else ""
 
 
 class Xfolio:
@@ -144,7 +149,7 @@ class Xfolio:
             raise NazurinError("Work not found")
 
         csrf_meta = soup.select_one('meta[name="csrf_token"]')
-        csrf_token = csrf_meta.get("content", "") if csrf_meta else ""
+        csrf_token = _attr(csrf_meta, "content")
         logged_in_meta = soup.select_one('meta[name="is_logged_in"]')
         is_logged_in = logged_in_meta.get("content") == "1" if logged_in_meta else False
 
@@ -157,23 +162,23 @@ class Xfolio:
         description = ""
         if desc_el:
             for br in desc_el.find_all("br"):
-                br.replace_with("\n")
+                br.replace_with(NavigableString("\n"))
             description = desc_el.get_text().strip()
 
         user = Xfolio.parse_user(soup, creator)
 
         like_el = detail.select_one(".button--detail_like__mount")
         fav_el = detail.select_one(".button--detail_favorite__mount")
-        likes_num = int(like_el.get("data-likes-num") or 0) if like_el else 0
-        favorites_num = int(fav_el.get("data-favorites-num") or 0) if fav_el else 0
+        likes_num = int(_attr(like_el, "data-likes-num") or 0)
+        favorites_num = int(_attr(fav_el, "data-favorites-num") or 0)
         is_liked = bool(like_el and like_el.get("data-is-liked") == "1")
         is_favorited = bool(fav_el and fav_el.get("data-is-favorited") == "1")
 
         tags: list[str] = []
         tag_el = detail.select_one(".list--detail_tag__mount")
-        if tag_el and tag_el.get("data-tags"):
+        if tag_data := _attr(tag_el, "data-tags"):
             try:
-                raw_tags = json.loads(tag_el["data-tags"])
+                raw_tags = json.loads(tag_data)
                 tags = [
                     tag["name"]
                     for tag in raw_tags
@@ -231,7 +236,7 @@ class Xfolio:
             }
 
         follow_status = default_follow_status
-        raw_follow_status = creator_el.get("data-user-follow-status")
+        raw_follow_status = _attr(creator_el, "data-user-follow-status")
         if raw_follow_status:
             with contextlib.suppress(json.JSONDecodeError):
                 parsed_status = json.loads(raw_follow_status)
@@ -257,7 +262,7 @@ class Xfolio:
             "name": creator_el.get("data-creator-name") or creator,
             "profile": creator_el.get("data-creator-profile", ""),
             "url": creator_el.get("data-creator-portfolio-top-url") or portfolio_url,
-            "followers_num": int(creator_el.get("data-creator-followers-num") or 0),
+            "followers_num": int(_attr(creator_el, "data-creator-followers-num") or 0),
             "follow_status": follow_status,
         }
 
@@ -269,7 +274,7 @@ class Xfolio:
             img_el = wrap.select_one("img")
             if not img_el:
                 continue
-            preview_url = img_el.get("src") or img_el.get("data-src")
+            preview_url = _attr(img_el, "src") or _attr(img_el, "data-src")
             if not preview_url:
                 continue
 
@@ -277,8 +282,8 @@ class Xfolio:
             image_id = None
             referer = REFERER
             open_link = wrap.select_one('a.openIcon[href*="fullscale_image"]')
-            if open_link and open_link.get("href"):
-                query = parse_qs(urlparse(open_link["href"]).query)
+            if href := _attr(open_link, "href"):
+                query = parse_qs(urlparse(href).query)
                 image_id = query.get("image_id", [None])[0]
                 if image_id:
                     fullscale_url = (
@@ -305,13 +310,13 @@ class Xfolio:
         return images
 
     @staticmethod
-    def get_images(post: dict) -> list[XfolioImage]:
+    def get_images(post: dict) -> list[Image]:
         """Build Image list from parsed post data."""
         images = post.get("images", [])
         if not images:
             raise NazurinError("No image found")
 
-        imgs = []
+        imgs: list[Image] = []
         for index, img in enumerate(images):
             destination, filename = Xfolio.get_storage_dest(post, img, index)
             imgs.append(

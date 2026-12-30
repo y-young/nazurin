@@ -1,8 +1,21 @@
+from __future__ import annotations
+
 import asyncio
 import functools
-from collections.abc import Callable
-from functools import partial, wraps
-from typing import ClassVar
+import inspect
+from collections.abc import Callable, Coroutine
+from functools import wraps
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Concatenate,
+    ParamSpec,
+    Protocol,
+    TypeVar,
+    cast,
+    overload,
+)
 
 import tenacity
 from aiogram.exceptions import TelegramRetryAfter
@@ -13,8 +26,20 @@ from tenacity import retry_if_exception, stop_after_attempt, wait_exponential
 from nazurin import config
 from nazurin.utils import logger
 
+if TYPE_CHECKING:
+    from types import CoroutineType
 
-def after_log(retry_state):
+AsyncFunction = TypeVar("AsyncFunction", bound=Callable[..., Coroutine[Any, Any, Any]])
+P = ParamSpec("P")
+BoundP = ParamSpec("BoundP")
+R = TypeVar("R")
+R_co = TypeVar("R_co", covariant=True)
+T = TypeVar("T")
+
+
+def after_log(retry_state: tenacity.RetryCallState) -> None:
+    assert retry_state.outcome is not None
+    assert retry_state.fn is not None
     # Set frame depth to get the real caller
     logger.opt(depth=3).info(
         "{} during {} execution, {} of {} attempted.",
@@ -25,7 +50,7 @@ def after_log(retry_state):
     )
 
 
-def exception_predicate(exception):
+def exception_predicate(exception: BaseException) -> bool:
     """Predicate to check if we should retry when an exception occurs."""
     if not isinstance(exception, ClientError | asyncio.exceptions.TimeoutError):
         return False
@@ -43,24 +68,21 @@ network_retry = tenacity.retry(
 )
 
 
-def async_wrap(func):
+def async_wrap(func: Callable[P, R]) -> Callable[P, CoroutineType[Any, Any, R]]:
     """Transform a synchronous function to an asynchronous one."""
 
     @wraps(func)
-    async def run(*args, loop=None, executor=None, **kwargs):
-        if loop is None:
-            loop = asyncio.get_event_loop()
-        pfunc = partial(func, *args, **kwargs)
-        return await loop.run_in_executor(executor, pfunc)
+    async def run(*args: P.args, **kwargs: P.kwargs) -> R:
+        return await asyncio.to_thread(func, *args, **kwargs)
 
     return run
 
 
-def retry_after(func):
+def retry_after(func: AsyncFunction) -> AsyncFunction:
     """Retry after hitting flood limit."""
 
     @wraps(func)
-    async def decorator(*args, **kwargs):
+    async def decorator(*args, **kwargs) -> Any:
         while True:
             try:
                 result = await func(*args, **kwargs)
@@ -72,27 +94,81 @@ def retry_after(func):
                 )
                 await asyncio.sleep(error.retry_after + 1)
 
-    return decorator
+    # Preserve the original function type, including method descriptor binding.
+    return cast("AsyncFunction", decorator)
+
+
+class ClearableCache(Protocol):
+    def cache_clear(self) -> None: ...
+
+
+class CachedCallable(ClearableCache, Protocol[P, R_co]):
+    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R_co: ...
+
+
+class CachedDescriptor(CachedCallable[P, R_co], Protocol[P, R_co]):
+    @overload
+    def __get__(
+        self, instance: None, owner: type | None = None
+    ) -> CachedCallable[P, R_co]: ...
+
+    @overload
+    def __get__(
+        self: CachedDescriptor[Concatenate[T, BoundP], R_co],
+        instance: T,
+        owner: type[T] | None = None,
+    ) -> CachedCallable[BoundP, R_co]: ...
+
+
+class AsyncCachedCallable(
+    CachedCallable[P, Coroutine[Any, Any, R_co]], Protocol[P, R_co]
+):
+    def cache_invalidate(self, *args: P.args, **kwargs: P.kwargs) -> bool: ...
+
+
+class AsyncCachedDescriptor(AsyncCachedCallable[P, R_co], Protocol[P, R_co]):
+    @overload
+    def __get__(
+        self, instance: None, owner: type | None = None
+    ) -> AsyncCachedCallable[P, R_co]: ...
+
+    @overload
+    def __get__(
+        self: AsyncCachedDescriptor[Concatenate[T, BoundP], R_co],
+        instance: T,
+        owner: type[T] | None = None,
+    ) -> AsyncCachedCallable[BoundP, R_co]: ...
+
+
+class CacheDecorator(Protocol):
+    @overload
+    def __call__(
+        self, func: Callable[P, Coroutine[Any, Any, R]], /
+    ) -> AsyncCachedDescriptor[P, R]: ...
+
+    @overload
+    def __call__(self, func: Callable[P, R], /) -> CachedDescriptor[P, R]: ...
 
 
 class Cache:
-    cached_functions: ClassVar[list[Callable]] = []
+    cached_functions: ClassVar[list[ClearableCache]] = []
 
     @staticmethod
-    def lru(*args, **kwargs):
+    def lru(*args, **kwargs) -> CacheDecorator:
         """Least-recently-used cache decorator."""
 
-        def decorator(func):
-            if asyncio.iscoroutinefunction(func):
-                func = alru_cache(*args, **kwargs)(func)
+        def decorator(func: Callable[..., Any]) -> ClearableCache:
+            if inspect.iscoroutinefunction(func):
+                cached = alru_cache(*args, **kwargs)(func)
             else:
-                func = functools.lru_cache(*args, **kwargs)(func)
-            Cache.cached_functions.append(func)
-            return func
+                cached = functools.lru_cache(*args, **kwargs)(func)
+            Cache.cached_functions.append(cached)
+            return cached
 
-        return decorator
+        # The backends preserve call signatures and expose different cache APIs.
+        return cast("CacheDecorator", decorator)
 
     @staticmethod
-    def clear():
+    def clear() -> None:
         for func in Cache.cached_functions:
             func.cache_clear()

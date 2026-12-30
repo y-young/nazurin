@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import random
@@ -6,13 +7,15 @@ import shutil
 import subprocess
 import time
 import zipfile
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime
 from pathlib import Path
+from typing import ClassVar
 
 import aiofiles
 import aiofiles.os
 from pixivpy3 import AppPixivAPI, PixivError
+from pixivpy3.utils import JsonDict
 
 from nazurin.config import NAZURIN_DATA
 from nazurin.database import Database
@@ -41,7 +44,7 @@ class Pixiv:
     db = Database().driver()
     collection = db.collection(NAZURIN_DATA)
     document = collection.document(DOCUMENT)
-    updated_time = 0
+    updated_time: ClassVar[float] = 0
 
     illust_detail = async_wrap(api.illust_detail)
     ugoira_metadata = async_wrap(api.ugoira_metadata)
@@ -49,11 +52,11 @@ class Pixiv:
     user_follow_add = async_wrap(api.user_follow_add)
     api_auth = async_wrap(api.auth)
 
-    def __init__(self):
+    def __init__(self) -> None:
         if TRANSLATION:
             Pixiv.api.set_accept_language(TRANSLATION)
 
-    async def require_auth(self):
+    async def require_auth(self) -> None:
         if (
             Pixiv.api.access_token
             and time.time() - Pixiv.updated_time < TOKEN_EXPIRATION_SECONDS
@@ -93,7 +96,7 @@ class Pixiv:
             )
             logger.info("Pixiv tokens cached")
 
-    async def get_artwork(self, artwork_id: int):
+    async def get_artwork(self, artwork_id: int) -> JsonDict:
         """Fetch an artwork."""
         response = await self.call(Pixiv.illust_detail, artwork_id)
         if "illust" in response:
@@ -114,12 +117,12 @@ class Pixiv:
             illust = await self.view_illust(illust)
         return illust
 
-    async def view_illust(self, illust) -> PixivIllust:
+    async def view_illust(self, illust: JsonDict) -> PixivIllust:
         caption = self.build_caption(illust)
         imgs = self.get_images(illust)
-        return PixivIllust(illust.id, imgs, caption, illust)
+        return PixivIllust(illust.id, list(imgs), caption, illust)
 
-    async def view_ugoira(self, illust) -> Ugoira:
+    async def view_ugoira(self, illust: JsonDict) -> Ugoira:
         """Download ugoira zip file, store animation data and convert ugoira to mp4."""
         metadata = await Pixiv.ugoira_metadata(illust.id)
         frames = metadata.ugoira_metadata
@@ -142,7 +145,7 @@ class Pixiv:
         self,
         artwork_id: int,
         privacy: PixivPrivacy = PixivPrivacy.PUBLIC,
-    ):
+    ) -> bool:
         response = await self.call(Pixiv.illust_bookmark_add, artwork_id, privacy.value)
         if "error" in response:
             logger.error(response)
@@ -150,10 +153,10 @@ class Pixiv:
         logger.info("Bookmarked artwork {}, privacy = {}", artwork_id, privacy.value)
         return True
 
-    async def follow_user(self, user_id: int):
+    async def follow_user(self, user_id: int) -> None:
         await self.call(Pixiv.user_follow_add, user_id)
 
-    async def refresh_token(self):
+    async def refresh_token(self) -> None:
         """Refresh tokens and cache in database."""
         await self.auth()
         Pixiv.updated_time = time.time()
@@ -166,7 +169,7 @@ class Pixiv:
         )
         logger.info("Pixiv tokens updated")
 
-    async def call(self, func: Callable, *args):
+    async def call(self, func: Callable[..., Awaitable[JsonDict]], *args) -> JsonDict:
         """Call API with login state check."""
         await self.require_auth()
         response = await func(*args)
@@ -177,14 +180,14 @@ class Pixiv:
             response = await func(*args)
         return response
 
-    async def ugoira_to_mp4(self, ugoira_zip: File, ugoira_metadata: dict) -> File:
+    async def ugoira_to_mp4(self, ugoira_zip: File, ugoira_metadata: JsonDict) -> File:
         @async_wrap
-        def extract_zip(ugoira_zip: File, to_path: str):
+        def extract_zip(ugoira_zip: File, to_path: str) -> None:
             with zipfile.ZipFile(ugoira_zip.path, "r") as zip_file:
                 zip_file.extractall(to_path)
 
         @async_wrap
-        def convert(config: File, output: File):
+        def convert(config: File, output: File) -> None:
             # FFmpeg only recognizes POSIX path
             config_path = Path(config.path).as_posix()
             # For some illustrations like https://www.pixiv.net/artworks/44298467,
@@ -207,7 +210,7 @@ class Pixiv:
             cmd = shlex.join(args)
             logger.info("Calling FFmpeg with command: {}", cmd)
             try:
-                output = subprocess.check_output(
+                subprocess.check_output(
                     args,
                     stderr=subprocess.STDOUT,
                     shell=False,
@@ -243,11 +246,11 @@ class Pixiv:
         await extract_zip(ugoira_zip, zip_path)
         await convert(input_config, output_mp4)
 
-        await async_wrap(shutil.rmtree)(zip_path)
+        await asyncio.to_thread(shutil.rmtree, zip_path)
         await aiofiles.os.remove(input_config.path)
         return output_mp4
 
-    def get_images(self, illust) -> list[PixivImage]:
+    def get_images(self, illust: JsonDict) -> list[PixivImage]:
         """Get images from an artwork."""
         width = illust.width
         height = illust.height
@@ -294,7 +297,7 @@ class Pixiv:
         return imgs
 
     @staticmethod
-    def build_caption(illust) -> Caption:
+    def build_caption(illust: JsonDict) -> Caption:
         """Build media caption from an artwork."""
         tags = ""
         for tag in illust.tags:
@@ -346,12 +349,12 @@ class Pixiv:
         thumbnail = pre + "_master1200.jpg"
         return thumbnail
 
-    async def auth(self, *, retry=True):
+    async def auth(self, *, retry: bool = True) -> None:
         try:
             await Pixiv.api_auth()
             if not retry:
                 # Reset UA after bypassing successfully
-                Pixiv.api.additional_headers = {}
+                Pixiv.api.set_additional_headers({})
         except PixivError as error:
             if (
                 "challenge_basic_security" in error.reason
@@ -364,7 +367,7 @@ class Pixiv:
                         "Blocked by CloudFlare, retry with random UA: {}",
                         random_ua,
                     )
-                    Pixiv.api.additional_headers = {"User-Agent": random_ua}
+                    Pixiv.api.set_additional_headers({"User-Agent": random_ua})
                     return await self.auth(retry=False)
                 logger.error(error)
                 raise NazurinError(

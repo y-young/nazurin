@@ -1,4 +1,5 @@
 import os
+from typing import Any
 
 from nazurin.models import Caption, File, Image, Ugoira
 from nazurin.utils import Request
@@ -10,7 +11,7 @@ from ..config import DESTINATION, FILENAME
 
 class BaseAPI:
     @staticmethod
-    def build_caption(tweet) -> Caption:
+    def build_caption(tweet: dict[str, Any]) -> Caption:
         return Caption(
             {
                 "url": (
@@ -41,7 +42,9 @@ class BaseAPI:
         return basename, (url + "&name=orig"), (url + "&name=large")
 
     @staticmethod
-    def get_storage_dest(filename: str, tweet: dict, index: int = 0) -> tuple[str, str]:
+    def get_storage_dest(
+        filename: str, tweet: dict[str, Any], index: int = 0
+    ) -> tuple[str, str]:
         """
         Format destination and filename.
         """
@@ -62,7 +65,9 @@ class BaseAPI:
         )
 
     @staticmethod
-    async def get_best_video(tweet: dict, variants: list) -> Ugoira:
+    async def get_best_video(
+        tweet: dict[str, Any], variants: list[dict[str, Any]]
+    ) -> Ugoira:
         max_bitrate = -1
         best_variant = None
 
@@ -82,10 +87,10 @@ class BaseAPI:
         file = File(filename, best_variant, destination)
         async with Request() as session:
             await file.download(session)
-        return Ugoira(int(tweet["id_str"]), file, BaseAPI.build_caption(tweet), tweet)
+        return Ugoira(tweet["id_str"], file, BaseAPI.build_caption(tweet), tweet)
 
     @staticmethod
-    def parse_photo(tweet: dict, photo: dict, index: int):
+    def parse_photo(tweet: dict[str, Any], photo: dict[str, Any], index: int) -> Image:
         filename, url, thumbnail = BaseAPI.parse_url(photo["url"])
         destination, filename = BaseAPI.get_storage_dest(filename, tweet, index)
         return Image(

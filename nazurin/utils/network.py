@@ -1,7 +1,10 @@
 import abc
+import asyncio
 import os
 from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from types import TracebackType
+from typing import Self
 
 import aiofiles
 import cloudscraper
@@ -9,10 +12,10 @@ from aiohttp import ClientSession, ClientTimeout, TCPConnector
 from curl_cffi import BrowserTypeLiteral, ProxySpec
 from curl_cffi.requests import AsyncSession as CurlSession
 from curl_cffi.requests import Response as CurlResponse
+from requests import Response as RequestsResponse
 from requests import Session
 
 from nazurin.config import DOWNLOAD_CHUNK_SIZE, PROXY, TIMEOUT, UA
-from nazurin.utils.decorators import async_wrap
 from nazurin.utils.logging import logger
 
 
@@ -23,15 +26,18 @@ class NazurinRequestSession(AbstractAsyncContextManager):
         headers: dict | None = None,
         timeout: int = TIMEOUT,
         **kwargs,
-    ):
+    ) -> None:
+        raise NotImplementedError
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    @abc.abstractmethod
+    def get(self, *args, **kwargs) -> AbstractAsyncContextManager[object]:
         raise NotImplementedError
 
     @abc.abstractmethod
-    async def get(self, *args, **kwargs) -> AbstractAsyncContextManager:
-        raise NotImplementedError
-
-    @abc.abstractmethod
-    async def download(self, url: str, destination: str | os.PathLike):
+    async def download(self, url: str, destination: str | os.PathLike[str]) -> None:
         raise NotImplementedError
 
 
@@ -47,7 +53,7 @@ class Request(ClientSession, NazurinRequestSession):
         headers: dict[str, str] | None = None,
         timeout: int = TIMEOUT,
         **kwargs,
-    ):
+    ) -> None:
         headers = headers or {}
         headers.setdefault("User-Agent", UA)
 
@@ -63,7 +69,11 @@ class Request(ClientSession, NazurinRequestSession):
             **kwargs,
         )
 
-    async def download(self, url: str, destination: str | os.PathLike):
+    async def __aenter__(self) -> Self:
+        await super().__aenter__()
+        return self
+
+    async def download(self, url: str, destination: str | os.PathLike[str]) -> None:
         async with self.get(url) as response:
             if not response.ok:
                 logger.error("Download failed with status code {}", response.status)
@@ -86,7 +96,7 @@ class CurlRequest(CurlSession, NazurinRequestSession):
         headers: dict | None = None,
         timeout: int = TIMEOUT,
         **kwargs,
-    ):
+    ) -> None:
         self._cookies = cookies
         self._headers = headers
         self.timeout = timeout
@@ -94,6 +104,10 @@ class CurlRequest(CurlSession, NazurinRequestSession):
             {"https": PROXY, "http": PROXY} if PROXY else None
         )
         super().__init__(**kwargs)
+
+    async def __aenter__(self) -> Self:
+        await super().__aenter__()
+        return self
 
     @asynccontextmanager
     async def get(
@@ -113,7 +127,7 @@ class CurlRequest(CurlSession, NazurinRequestSession):
             **kwargs,
         )
 
-    async def download(self, url: str, destination: str | os.PathLike):
+    async def download(self, url: str, destination: str | os.PathLike[str]) -> None:
         async with self.get(url, stream=True) as response:
             if not response.ok:
                 logger.error(
@@ -139,7 +153,7 @@ class CloudScraperRequest(NazurinRequestSession):
         headers: dict | None = None,
         timeout: int = TIMEOUT,
         **kwargs,
-    ):
+    ) -> None:
         proxies = {"https": PROXY, "http": PROXY} if PROXY else {}
         session = Session()
         session.cookies.update(cookies or {})
@@ -153,10 +167,12 @@ class CloudScraperRequest(NazurinRequestSession):
         self,
         *args,
         **kwargs,
-    ) -> AsyncGenerator[cloudscraper.requests.Response, None]:
-        yield await async_wrap(self.scraper.get)(*args, timeout=self.timeout, **kwargs)
+    ) -> AsyncGenerator[RequestsResponse, None]:
+        yield await asyncio.to_thread(
+            self.scraper.get, *args, timeout=self.timeout, **kwargs
+        )
 
-    async def download(self, url: str, destination: str | os.PathLike):
+    async def download(self, url: str, destination: str | os.PathLike[str]) -> None:
         async with self.get(url, stream=True) as response:
             if not response.ok:
                 logger.error(
@@ -169,5 +185,10 @@ class CloudScraperRequest(NazurinRequestSession):
                 for chunk in response.iter_content(DOWNLOAD_CHUNK_SIZE):
                     await f.write(chunk)
 
-    async def __aexit__(self, *args, **kwargs):
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
         self.scraper.close()

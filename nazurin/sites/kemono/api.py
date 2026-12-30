@@ -1,5 +1,5 @@
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http import HTTPStatus
 from mimetypes import guess_type
 from typing import Any, ClassVar, TypeVar
@@ -25,7 +25,7 @@ class KemonoRequest:
         "Accept-Language": "en-US;q=1.0",
     }
 
-    def __init__(self, api_base: str, referer: str, user_agent: str):
+    def __init__(self, api_base: str, referer: str, user_agent: str) -> None:
         self.api_base = api_base
         self.headers = {
             "User-Agent": user_agent,
@@ -59,11 +59,11 @@ class KemonoRequest:
 class KemonoIllust(Illust):
     """Illust that downloads files with the user agent of the corresponding site."""
 
-    def __init__(self, *args, site_config: SiteConfig, **kwargs):
+    def __init__(self, *args, site_config: SiteConfig, **kwargs) -> None:
         super().__init__(*args, **kwargs)
         self.site_config = site_config
 
-    async def download(self, **kwargs):
+    async def download(self, **kwargs) -> None:
         headers = {
             "User-Agent": self.site_config.user_agent,
             "Referer": self.site_config.referer,
@@ -75,7 +75,7 @@ class KemonoIllust(Illust):
 class Kemono:
     _clients: ClassVar[dict[Site, KemonoRequest]] = {}
 
-    def __init__(self, site: Site = Site.KEMONO):
+    def __init__(self, site: Site = Site.KEMONO) -> None:
         self.site(site)
 
     def site(self, site: Site = Site.KEMONO) -> "Kemono":
@@ -232,11 +232,11 @@ class Kemono:
         """
 
         def parse_time(time_str: Any) -> datetime:
-            default_time = datetime(1970, 1, 1, tzinfo=timezone.utc)
+            default_time = datetime(1970, 1, 1, tzinfo=UTC)
             if not time_str or not isinstance(time_str, str):
                 return default_time
             try:
-                return fromisoformat(time_str).replace(tzinfo=timezone.utc)
+                return fromisoformat(time_str).replace(tzinfo=UTC)
             except (ValueError, TypeError):
                 return default_time
 

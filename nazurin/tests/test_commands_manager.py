@@ -12,7 +12,7 @@ class TestCommandsManager(unittest.TestCase):
         self.manager = CommandsManager()
         return super().setUp()
 
-    def register_commands(self):
+    def register_commands(self) -> None:
         self.manager.register(
             Command("first", "alternative"),
             description="First Command",
@@ -24,11 +24,11 @@ class TestCommandsManager(unittest.TestCase):
             description="Second Command",
         )
 
-    def test_resolve_names(self):
+    def test_resolve_names(self) -> None:
         names = ["first", "second"]
         assert self.manager.resolve_names(Command(*names)) == names
 
-    def test_command_list(self):
+    def test_command_list(self) -> None:
         self.manager.reset()
         self.register_commands()
         assert list(self.manager.list()) == [
@@ -37,13 +37,13 @@ class TestCommandsManager(unittest.TestCase):
             BotCommand(command="second", description="Second Command"),
         ]
 
-    def test_help_text(self):
+    def test_help_text(self) -> None:
         self.manager.reset()
         self.register_commands()
         expected = "/alternative, /first — First Command\n/second ARG — Second Command"
         assert self.manager.help_text() == expected
 
-    def test_command_help(self):
+    def test_command_help(self) -> None:
         self.manager.reset()
         self.register_commands()
         expected = dedent(

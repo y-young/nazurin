@@ -1,7 +1,7 @@
 """Nazurin site plugins & plugin manager."""
 
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from glob import glob
 from importlib import import_module
 from os import path
@@ -14,7 +14,7 @@ from nazurin.utils import logger
 from nazurin.utils.helpers import snake_to_pascal
 
 HandlerResult = tuple[Illust, Document]
-SourceHandler = Callable[[re.Match], HandlerResult]
+SourceHandler = Callable[[re.Match[str]], Awaitable[HandlerResult]]
 
 
 class Source(BaseModel):
@@ -27,18 +27,18 @@ class Source(BaseModel):
 class MatchResult(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    match: re.Match
+    match: re.Match[str]
     source: Source
 
 
 class SiteManager:
     """Site plugin manager."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.sites: dict[str, object] = {}
         self.sources: list[Source] = []
 
-    def load(self):
+    def load(self) -> None:
         """Dynamically load all site plugins."""
         module_paths = glob("nazurin/sites/*/")
         for module_path in module_paths:
@@ -67,12 +67,12 @@ class SiteManager:
             self.sources.sort(key=lambda s: s.priority, reverse=True)
         logger.info("Loaded {} sites", len(self.sites))
 
-    def api(self, site: str):
+    def api(self, site: str) -> object:
         return self.sites[site]
 
     def match(self, urls: list[str]) -> MatchResult | None:
         sources = self.sources
-        urls = str.join(",", urls)
+        joined_urls = ",".join(urls)
         result: MatchResult | None = None
         matched_priority = 0
 
@@ -80,7 +80,7 @@ class SiteManager:
             if source.priority < matched_priority:
                 break
             for pattern in source.patterns:
-                match = re.search(pattern, urls)
+                match = re.search(pattern, joined_urls)
                 if match:
                     result = MatchResult(match=match, source=source)
                     matched_priority = source.priority

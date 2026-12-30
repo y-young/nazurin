@@ -1,6 +1,7 @@
 import os
 from datetime import datetime
 from http import HTTPStatus
+from typing import Any
 
 from nazurin.models import Caption, Illust, Image
 from nazurin.utils import Request
@@ -12,7 +13,7 @@ from .config import DESTINATION, FILENAME
 
 class Artstation:
     @network_retry
-    async def get_post(self, post_id: str):
+    async def get_post(self, post_id: str) -> dict[str, Any]:
         """Fetch a post."""
         api = f"https://www.artstation.com/projects/{post_id}.json"
         async with Request() as request, request.get(api) as response:
@@ -28,7 +29,7 @@ class Artstation:
         caption = self.build_caption(post)
         return Illust(post_id, imgs, caption, post)
 
-    def get_images(self, post) -> list[Image]:
+    def get_images(self, post: dict[str, Any]) -> list[Image]:
         """Get images from post."""
         if "assets" not in post:
             raise NazurinError("No asset found.")
@@ -75,7 +76,7 @@ class Artstation:
         return (DESTINATION.format_map(context), FILENAME.format_map(context) + ext)
 
     @staticmethod
-    def build_caption(post) -> Caption:
+    def build_caption(post: dict[str, Any]) -> Caption:
         user = post["user"]
         tags = post["tags"]
         tag_string = ""

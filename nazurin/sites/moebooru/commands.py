@@ -14,11 +14,13 @@ moebooru = Moebooru()
     args="POST_ID",
     description="View yandere post",
 )
-async def yandere_view(message: Message, command: CommandObject):
+async def yandere_view(message: Message, command: CommandObject) -> None:
+    if command.args is None:
+        raise InvalidCommandUsageError("yandere")
     try:
         post_id = int(command.args)
-    except (IndexError, ValueError, TypeError) as e:
-        raise InvalidCommandUsageError("yandere") from e
+    except ValueError as error:
+        raise InvalidCommandUsageError("yandere") from error
     if post_id < 0:
         await message.reply("Invalid post id!")
         return
@@ -31,11 +33,13 @@ async def yandere_view(message: Message, command: CommandObject):
     args="POST_ID",
     description="Download yandere post",
 )
-async def yandere_download(message: Message, command: CommandObject):
+async def yandere_download(message: Message, command: CommandObject) -> None:
+    if command.args is None:
+        raise InvalidCommandUsageError("yandere_download")
     try:
         post_id = int(command.args)
-    except (IndexError, ValueError, TypeError) as e:
-        raise InvalidCommandUsageError("yandere_download") from e
+    except ValueError as error:
+        raise InvalidCommandUsageError("yandere_download") from error
     if post_id <= 0:
         await message.reply("Invalid post id!")
         return
@@ -49,11 +53,13 @@ async def yandere_download(message: Message, command: CommandObject):
     args="POST_ID",
     description="Download Konachan post",
 )
-async def konachan_view(message: Message, command: CommandObject):
+async def konachan_view(message: Message, command: CommandObject) -> None:
+    if command.args is None:
+        raise InvalidCommandUsageError("konachan")
     try:
         post_id = int(command.args)
-    except (IndexError, ValueError, TypeError) as e:
-        raise InvalidCommandUsageError("konachan") from e
+    except ValueError as error:
+        raise InvalidCommandUsageError("konachan") from error
     if post_id < 0:
         await message.reply("Invalid post id!")
         return
@@ -66,11 +72,13 @@ async def konachan_view(message: Message, command: CommandObject):
     args="POST_ID",
     description="Download Konachan post",
 )
-async def konachan_download(message: Message, command: CommandObject):
+async def konachan_download(message: Message, command: CommandObject) -> None:
+    if command.args is None:
+        raise InvalidCommandUsageError("konachan_download")
     try:
         post_id = int(command.args)
-    except (IndexError, ValueError, TypeError) as e:
-        raise InvalidCommandUsageError("konachan_download") from e
+    except ValueError as error:
+        raise InvalidCommandUsageError("konachan_download") from error
     if post_id <= 0:
         await message.reply("Invalid post id!")
         return

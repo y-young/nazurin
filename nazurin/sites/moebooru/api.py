@@ -1,10 +1,11 @@
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from typing import Self
 from urllib.parse import unquote
 
 from aiohttp.client_exceptions import ClientResponseError
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 from pybooru import Moebooru as MoebooruBase
 
 from nazurin.config import TEMP_DIR
@@ -18,15 +19,15 @@ from .config import COLLECTIONS, DESTINATION, FILENAME
 
 
 class Moebooru:
-    def __init__(self):
+    def __init__(self) -> None:
         self.url = "yande.re"
 
-    def site(self, site_url: str | None = "yande.re"):
+    def site(self, site_url: str = "yande.re") -> Self:
         self.url = site_url
         return self
 
     @network_retry
-    async def get_post(self, post_id: int):
+    async def get_post(self, post_id: int) -> tuple[dict, dict[str, str]]:
         url = "https://" + self.url + "/post/show/" + str(post_id)
         async with Request() as request, request.get(url) as response:
             try:
@@ -35,22 +36,29 @@ class Moebooru:
                 raise NazurinError(err) from None
             response_text = await response.text()
         soup = BeautifulSoup(response_text, "html.parser")
-        tag = soup.find(id="post-view").find(recursive=False)
+        post_view = soup.find(id="post-view")
+        if not isinstance(post_view, Tag):
+            raise NazurinError("Post content not found")
+        tag = post_view.find(recursive=False)
+        if not isinstance(tag, Tag):
+            raise NazurinError("Post content not found")
         if tag.name == "script":
-            content = str.strip(tag.string)
-        elif tag.name == "div" and ("status-notice" in tag["class"]):
+            if tag.string is None:
+                raise NazurinError("Post data not found")
+            content = tag.string.strip()
+        elif tag.name == "div" and ("status-notice" in tag.get_attribute_list("class")):
             raise NazurinError(tag.get_text(strip=True))
         else:
             logger.error(tag)
             raise NazurinError("Unknown error")
 
-        info = content[19:-2]
         try:
-            info = json.loads(info)
+            info = json.loads(content[19:-2])
             post = info["posts"][0]
             tags = info["tags"]
-        except json.decoder.JSONDecodeError:
+        except json.JSONDecodeError as error:
             logger.exception("Failed to decode JSON")
+            raise NazurinError("Failed to parse post data") from error
         return post, tags
 
     async def view(self, post_id: int) -> Illust:
@@ -59,8 +67,8 @@ class Moebooru:
         caption = self.build_caption(post, tags)
         return Illust(post_id, imgs, caption, post)
 
-    def pool(self, pool_id: int, *, jpeg=False):
-        client = MoebooruBase(self.site)
+    def pool(self, pool_id: int, *, jpeg: bool = False) -> tuple[list[Image], Caption]:
+        client = MoebooruBase(site_url=f"https://{self.url}")
         info = client.pool_posts(id=pool_id)
         posts = info["posts"]
         imgs = []
@@ -72,19 +80,22 @@ class Moebooru:
         caption = Caption({"name": info["name"], "description": info["description"]})
         return imgs, caption
 
-    async def download_pool(self, pool_id, *, jpeg=False):
+    async def download_pool(self, pool_id: int, *, jpeg: bool = False) -> None:
         imgs, caption = self.pool(pool_id, jpeg=jpeg)
         pool_name = caption["name"]
         await ensure_existence_async(os.path.join(TEMP_DIR, pool_name))
-        for key, img in enumerate(imgs):
-            filename = str(key + 1)
-            filename = "0" * (3 - len(filename)) + filename
-            _, ext = self.parse_url(img.url)
-            filename += ext
-            img.name = pool_name + "/" + img.name
-            await img.download()  # TODO
+        async with Request() as session:
+            for key, img in enumerate(imgs):
+                filename = str(key + 1)
+                filename = "0" * (3 - len(filename)) + filename
+                if img.url is None:
+                    raise NazurinError("Cannot download pool image without a URL.")
+                _, ext = self.parse_url(img.url)
+                filename += ext
+                img.name = pool_name + "/" + img.name
+                await img.download(session)
 
-    def get_images(self, post) -> list[Image]:
+    def get_images(self, post: dict) -> list[Image]:
         file_url = post["file_url"]
         name, _ = self.parse_url(file_url)
         destination, filename = self.get_storage_dest(post, name)
@@ -109,7 +120,7 @@ class Moebooru:
         # `updated_at` is only available on yande.re, so we won't cover it here
         created_at = datetime.fromtimestamp(
             post["created_at"],
-            tz=timezone.utc,
+            tz=UTC,
         )
         filename, extension = os.path.splitext(filename)
         # Site name in pascal case, i.e. Yandere, Konachan, Lolibooru
@@ -127,7 +138,7 @@ class Moebooru:
         filename = FILENAME.format_map(context)
         return (DESTINATION.format_map(context), filename + extension)
 
-    def build_caption(self, post, tags) -> Caption:
+    def build_caption(self, post: dict, tags: dict[str, str]) -> Caption:
         """Build media caption from an post."""
         title = post["tags"]
         source = post["source"]

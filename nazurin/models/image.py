@@ -1,12 +1,12 @@
 import os
 from dataclasses import dataclass
 
-import aiohttp
 from humanize import naturalsize
 
 from nazurin.utils import Request, logger
 from nazurin.utils.exceptions import NazurinError
 from nazurin.utils.helpers import check_image
+from nazurin.utils.network import NazurinRequestSession
 
 from .file import File
 
@@ -18,14 +18,14 @@ INVALID_IMAGE_RETRIES = 3
 
 @dataclass
 class Image(File):
-    thumbnail: str = None
+    thumbnail: str | None = None
     _size: int | None = None
     """
     File size in bytes
     """
     width: int = 0
     height: int = 0
-    _chosen_url: str = None
+    _chosen_url: str | None = None
 
     async def display_url(self) -> str:
         return await self.chosen_url()
@@ -47,13 +47,15 @@ class Image(File):
         if self.thumbnail:
             # For safety reasons, use thumbnail when image size is unknown
             if (
-                (not self.width)
+                self.url is None
+                or (not self.width)
                 or (not self.height)
                 or self.width + self.height > TG_IMG_DIMENSION_LIMIT
             ):
                 self._chosen_url = self.thumbnail
                 logger.info(
-                    "Use thumbnail (Unkown image size or width + height > 10000 "
+                    "Use thumbnail (missing URL, unknown image size, "
+                    "or width + height > 10000 "
                     "[{width}, {height}]): {url}",
                     width=self.width,
                     height=self.height,
@@ -68,11 +70,15 @@ class Image(File):
                         size,
                         self._chosen_url,
                     )
+        if self._chosen_url is None:
+            raise NazurinError("No image URL available, try download option.")
         return self._chosen_url
 
-    async def size(self, **kwargs) -> int:
+    async def size(self, **kwargs) -> int | None:
         self._size = self._size or await super().size()
         if self._size:
+            return self._size
+        if self.url is None:
             return self._size
         async with Request(**kwargs) as request, request.head(self.url) as response:
             headers = response.headers
@@ -86,17 +92,17 @@ class Image(File):
                 logger.info("Failed to get image size")
             return self._size
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self._size:
             self.set_size(self._size)
         return super().__post_init__()
 
-    def set_size(self, value: int):
+    def set_size(self, value: int) -> None:
         if value % 1 != 0:
             raise TypeError("Image size must be an integer")
         self._size = int(value)
 
-    async def download(self, session: aiohttp.ClientSession):
+    async def download(self, session: NazurinRequestSession) -> None:
         for i in range(INVALID_IMAGE_RETRIES):
             downloaded_size = await super().download(session)
             is_valid = await check_image(self.path)

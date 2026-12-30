@@ -5,6 +5,7 @@ import re
 from datetime import datetime
 from http import HTTPStatus
 from http.cookies import SimpleCookie
+from typing import ClassVar
 from urllib.parse import urlparse
 
 from nazurin.models import Caption, Illust, Image
@@ -19,13 +20,14 @@ BASE_URL = "https://www.deviantart.com"
 
 
 class DeviantArt:
-    csrf_token: str = None
-    cookies: SimpleCookie = None
+    csrf_token: ClassVar[str | None] = None
+    cookies: ClassVar[SimpleCookie | None] = None
 
     @network_retry
     async def get_deviation(self, deviation_id: int, *, retry: bool = False) -> dict:
         """Fetch a deviation."""
         await self.require_csrf_token(refresh=retry)
+        assert self.csrf_token is not None
         api = f"{BASE_URL}/_napi/da-user-profile/shared_api/deviation/extended_fetch"
         params = {
             "type": "art",
@@ -57,7 +59,7 @@ class DeviantArt:
             return deviation
 
     async def fetch(self, deviation_id: str) -> Illust:
-        deviation = await self.get_deviation(deviation_id)
+        deviation = await self.get_deviation(int(deviation_id))
         imgs = self.get_images(deviation)
         caption = self.build_caption(deviation)
         file = await self.get_download(deviation)

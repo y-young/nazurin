@@ -20,7 +20,7 @@ class Weibo:
     VISITOR_SYSTEM_SUCCESS_CODE: ClassVar[int] = 20000000
 
     @network_retry
-    async def get_post(self, post_id: str):
+    async def get_post(self, post_id: str) -> dict:
         """Fetch a post."""
         post_url = f"https://m.weibo.cn/detail/{post_id}"
         async with (
@@ -48,18 +48,18 @@ class Weibo:
         caption = self.build_caption(post)
         return WeiboIllust(
             int(post["mid"]),
-            imgs,
+            list(imgs),
             caption,
             post,
             referer=f"https://m.weibo.cn/detail/{post_id}",
         )
 
-    def get_images(self, post) -> list[WeiboImage]:
+    def get_images(self, post: dict) -> list[WeiboImage]:
         """Get images from post."""
         if "pics" not in post:
             raise NazurinError("No image found")
         pics = post["pics"]
-        imgs = []
+        imgs: list[WeiboImage] = []
         for index, pic in enumerate(pics):
             url, thumbnail, width, height = self.parse_pic(pic)
             destination, filename = self.get_storage_dest(post, pic, index)
@@ -94,7 +94,7 @@ class Weibo:
         filename = FILENAME.format_map(context)
         return (DESTINATION.format_map(context), filename + extension)
 
-    def build_caption(self, post) -> Caption:
+    def build_caption(self, post: dict) -> Caption:
         user = post["user"]
         tags = self.get_tags(post)
         tag_string = ""
@@ -111,7 +111,7 @@ class Weibo:
         )
 
     @staticmethod
-    def get_tags(post) -> list[str]:
+    def get_tags(post: dict) -> list[str]:
         if "text" not in post or not post["text"]:
             return []
         regex = r"#(\S+)#"
@@ -121,7 +121,7 @@ class Weibo:
         return matches
 
     @staticmethod
-    def parse_pic(pic: dict) -> tuple[str, str, str, int, int]:
+    def parse_pic(pic: dict) -> tuple[str, str, int, int]:
         """Get original file url & thumbnail url of the picture
 
         eg:
@@ -162,7 +162,7 @@ class Weibo:
         return url, thumbnail, width, height
 
     @staticmethod
-    def parse_html(html) -> dict:
+    def parse_html(html: str) -> dict:
         """
         Extract post data from html <script> block as example below.
         We're lucky the JS objects are written in JSON syntax

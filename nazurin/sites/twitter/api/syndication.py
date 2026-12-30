@@ -1,4 +1,5 @@
 from http import HTTPStatus
+from typing import Any
 
 from nazurin.models import Illust, Image, Ugoira
 from nazurin.utils import Request
@@ -15,14 +16,14 @@ class SyndicationAPI(BaseAPI):
     API_URL = "https://cdn.syndication.twimg.com/tweet-result"
 
     @network_retry
-    async def get_tweet(self, status_id: int):
+    async def get_tweet(self, status_id: str) -> dict[str, Any]:
         """Get a tweet from API."""
         logger.info("Fetching tweet {} from syndication API", status_id)
         params = {
             "features": "tfw_tweet_edit_backend:on",
-            "id": str(status_id),
+            "id": status_id,
             "lang": "en",
-            "token": str(status_id),
+            "token": status_id,
         }
         async with (
             Request() as request,
@@ -38,7 +39,7 @@ class SyndicationAPI(BaseAPI):
             del tweet["__typename"]
             return tweet
 
-    async def fetch(self, status_id: int) -> Illust:
+    async def fetch(self, status_id: str) -> Illust:
         """Fetch & return tweet images and information."""
         tweet = await self.get_tweet(status_id)
         if "video" in tweet:
@@ -47,7 +48,7 @@ class SyndicationAPI(BaseAPI):
         caption = self.build_caption(tweet)
         return Illust(status_id, imgs, caption, tweet)
 
-    def get_images(self, tweet) -> list[Image]:
+    def get_images(self, tweet: dict[str, Any]) -> list[Image]:
         """Get all images in a tweet."""
         if "photos" not in tweet:
             raise NazurinError("No photo found.")
@@ -57,6 +58,6 @@ class SyndicationAPI(BaseAPI):
             imgs.append(BaseAPI.parse_photo(tweet, photo, index))
         return imgs
 
-    async def get_video(self, tweet) -> Ugoira:
+    async def get_video(self, tweet: dict[str, Any]) -> Ugoira:
         variants = tweet["mediaDetails"][0]["video_info"]["variants"]
         return await self.get_best_video(tweet, variants)

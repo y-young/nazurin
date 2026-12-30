@@ -15,8 +15,8 @@ patterns = [
 ]
 
 
-async def handle(match: re.Match) -> HandlerResult:
+async def handle(match: re.Match[str]) -> HandlerResult:
     status_id = match.group(1)
-    illust = await Twitter().fetch(int(status_id))
-    document = Document(id=illust.id, collection=COLLECTION, data=illust.metadata)
+    illust = await Twitter().fetch(status_id)
+    document = Document(id=int(illust.id), collection=COLLECTION, data=illust.metadata)
     return illust, document

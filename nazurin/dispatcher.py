@@ -1,8 +1,10 @@
 import asyncio
-from typing import ClassVar
+from collections.abc import Callable
+from typing import Any, ClassVar
 from urllib.parse import urljoin
 
 from aiogram import Bot, Dispatcher, F
+from aiogram.dispatcher.event.handler import CallbackType
 from aiogram.enums import UpdateType
 from aiogram.types import Message, Update
 from aiogram.types.reaction_type_emoji import ReactionTypeEmoji
@@ -23,9 +25,9 @@ from .server import NazurinServer
 
 
 class NazurinDispatcher(Dispatcher):
-    allowed_updates: ClassVar[list[UpdateType]] = [UpdateType.MESSAGE]
+    allowed_updates: ClassVar[list[str]] = [UpdateType.MESSAGE.value]
 
-    def __init__(self, bot: NazurinBot):
+    def __init__(self, bot: NazurinBot) -> None:
         super().__init__()
         self.bot: NazurinBot = bot
 
@@ -40,7 +42,7 @@ class NazurinDispatcher(Dispatcher):
 
         self.commands = CommandsManager()
 
-    def init(self):
+    def init(self) -> None:
         self.bot.init()
         self.message.register(
             self.update_collection,
@@ -50,12 +52,12 @@ class NazurinDispatcher(Dispatcher):
 
     def message_handler(
         self,
-        *custom_filters,
-        args="",
-        description="",
-        help_text="",
+        *custom_filters: CallbackType,
+        args: str = "",
+        description: str = "",
+        help_text: str = "",
         **kwargs,
-    ):
+    ) -> Callable[[CallbackType], CallbackType]:
         """
         Register message handler with commands and description.
         For more information see aiogram documentation.
@@ -78,24 +80,24 @@ class NazurinDispatcher(Dispatcher):
             **kwargs,
         )
 
-    async def on_startup(self, *_args):
+    async def on_startup(self, *_args) -> None:
         if config.ENV == "production":
             await self.bot.set_webhook(
-                urljoin(config.WEBHOOK_URL, config.WEBHOOK_PATH),
+                urljoin(config.WEBHOOK_URL or "", config.WEBHOOK_PATH),
                 secret_token=config.WEBHOOK_SECRET,
                 allowed_updates=self.allowed_updates,
                 drop_pending_updates=True,
             )
         await self.bot.on_startup()
 
-    async def on_shutdown(self, *_args):
+    async def on_shutdown(self, *_args) -> None:
         await self.bot.on_shutdown()
 
-    async def feed_update(self, bot: Bot, update: Update, **kwargs):
+    async def feed_update(self, bot: Bot, update: Update, **kwargs) -> Any:
         with logger.contextualize(request=f"update:{update.update_id}"):
             return await super().feed_update(bot, update, **kwargs)
 
-    def start(self):
+    def start(self) -> None:
         logger.info("Starting...")
         self.init()
         if config.ENV == "production":
@@ -119,7 +121,7 @@ class NazurinDispatcher(Dispatcher):
 
         else:
 
-            async def start_polling():
+            async def start_polling() -> None:
                 # self.server.start()
                 try:
                     await self.bot.delete_webhook(drop_pending_updates=True)
@@ -131,12 +133,12 @@ class NazurinDispatcher(Dispatcher):
 
             asyncio.run(start_polling())
 
-    async def stop(self):
+    async def stop(self) -> None:
         logger.info("Shutting down...")
         if config.ENV == "production":
             await self.bot.delete_webhook(drop_pending_updates=True)
 
-    async def update_collection(self, message: Message, urls: list[str]):
+    async def update_collection(self, message: Message, urls: list[str]) -> None:
         try:
             await self.bot.update_collection(urls, message)
             if config.FEEDBACK_TYPE in [

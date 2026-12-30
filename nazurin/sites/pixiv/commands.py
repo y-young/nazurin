@@ -18,11 +18,13 @@ pixiv = Pixiv()
     args="ARTWORK_ID",
     description="View Pixiv artwork",
 )
-async def pixiv_view(message: Message, command: CommandObject):
+async def pixiv_view(message: Message, command: CommandObject) -> None:
+    if command.args is None:
+        raise InvalidCommandUsageError("pixiv")
     try:
         artwork_id = int(command.args)
-    except (IndexError, ValueError, TypeError) as e:
-        raise InvalidCommandUsageError("pixiv") from e
+    except ValueError as error:
+        raise InvalidCommandUsageError("pixiv") from error
     if artwork_id < 0:
         await message.reply("Invalid artwork id!")
         return
@@ -35,11 +37,13 @@ async def pixiv_view(message: Message, command: CommandObject):
     args="ARTWORK_ID",
     description="Download Pixiv artwork",
 )
-async def pixiv_download(message: Message, command: CommandObject):
+async def pixiv_download(message: Message, command: CommandObject) -> None:
+    if command.args is None:
+        raise InvalidCommandUsageError("pixiv_download")
     try:
         artwork_id = int(command.args)
-    except (IndexError, ValueError, TypeError) as e:
-        raise InvalidCommandUsageError("pixiv_download") from e
+    except ValueError as error:
+        raise InvalidCommandUsageError("pixiv_download") from error
     if artwork_id < 0:
         await message.reply("Invalid artwork id!")
         return
@@ -53,11 +57,13 @@ async def pixiv_download(message: Message, command: CommandObject):
     args="ARTWORK_ID",
     description="Bookmark Pixiv artwork",
 )
-async def pixiv_bookmark(message: Message, command: CommandObject):
+async def pixiv_bookmark(message: Message, command: CommandObject) -> None:
+    if command.args is None:
+        raise InvalidCommandUsageError("pixiv_bookmark")
     try:
         artwork_id = int(command.args)
-    except (IndexError, ValueError, TypeError) as e:
-        raise InvalidCommandUsageError("pixiv_bookmark") from e
+    except ValueError as error:
+        raise InvalidCommandUsageError("pixiv_bookmark") from error
     if artwork_id < 0:
         await message.reply("Invalid artwork id!")
         return
@@ -69,7 +75,7 @@ async def pixiv_bookmark(message: Message, command: CommandObject):
 
 
 @dp.message_handler(F.text.regexp(r"(?:www\.)?pixiv\.net/(?:users|u)/(\d+)"))
-async def pixiv_follow(message: Message, regexp: Match):
+async def pixiv_follow(message: Message, regexp: Match[str]) -> None:
     user_id = int(regexp.group(1))
     await pixiv.follow_user(user_id)
     await message.reply(f"Successfully followed user {user_id}.")

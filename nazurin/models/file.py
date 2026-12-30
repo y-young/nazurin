@@ -9,6 +9,7 @@ import aiofiles.os
 from nazurin.config import STORAGE_DIR, TEMP_DIR
 from nazurin.utils import logger
 from nazurin.utils.decorators import network_retry
+from nazurin.utils.exceptions import NazurinError
 from nazurin.utils.helpers import (
     ensure_existence_async,
     sanitize_filename,
@@ -20,15 +21,15 @@ from nazurin.utils.network import NazurinRequestSession
 @dataclass
 class File:
     name: str
-    url: str = None
-    _destination: str = ""
+    url: str | None = None
+    _destination: str | pathlib.PurePath = ""
     _local_dir: str = field(
         default=TEMP_DIR,
         kw_only=True,
         repr=False,
     )
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         self.name = sanitize_filename(self.name)
 
     @property
@@ -44,7 +45,7 @@ class File:
         return self._local_dir
 
     @local_dir.setter
-    def local_dir(self, value: str | os.PathLike):
+    def local_dir(self, value: str | os.PathLike[str]) -> None:
         self._local_dir = os.fspath(value)
 
     @property
@@ -57,7 +58,7 @@ class File:
         return pathlib.Path(STORAGE_DIR, self._destination)
 
     @destination.setter
-    def destination(self, value: str):
+    def destination(self, value: str | os.PathLike[str]) -> None:
         self._destination = sanitize_path(value)
 
     async def size(self) -> int | None:
@@ -81,6 +82,8 @@ class File:
         if await self.exists():
             logger.info("File {} already exists", self.path)
             return await self.size()
+        if self.url is None:
+            raise NazurinError("Cannot download file without a URL.")
         await ensure_existence_async(os.path.dirname(self.path) or TEMP_DIR)
         logger.info("Downloading {} to {}...", self.url, self.path)
         # Download to a temporary file first, otherwise a partial file left by

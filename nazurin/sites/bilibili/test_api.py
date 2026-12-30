@@ -12,7 +12,13 @@ from . import api
         (1704067200, (1200, 800), 1.1, None),
     ],
 )
-def test_get_images(monkeypatch, timestamp, dimensions, size_kib, expected_bytes):
+def test_get_images(
+    monkeypatch: pytest.MonkeyPatch,
+    timestamp: int | str,
+    dimensions: tuple[int | str, int | str],
+    size_kib: float | str,
+    expected_bytes: int | None,
+) -> None:
     monkeypatch.setattr(api, "DESTINATION", "Bilibili")
     monkeypatch.setattr(api, "FILENAME", "{timestamp:%Y%m%d}_{index}")
     width, height = dimensions

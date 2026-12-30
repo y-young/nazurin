@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 import aiofiles
 import aiofiles.os
-from aiohttp import ClientError, ClientSession
+from aiohttp import ClientError
 from PIL import Image as PILImage
 
 from nazurin.config import MAX_PARALLEL_DOWNLOAD, TEMP_DIR
@@ -33,6 +33,8 @@ from .renderer import (
 )
 
 if TYPE_CHECKING:
+    from nazurin.utils.network import NazurinRequestSession
+
     from .api import TelegraphPage
 
 TRUSTED_IMAGE_SUFFIXES = {
@@ -79,7 +81,7 @@ class TelegraphIllust(Illust):
         page: TelegraphPage,
         source_url: str,
         destination: str,
-    ):
+    ) -> None:
         raw_page = raw_response["result"]
         page_url = page.url
         content_json = json.dumps(
@@ -121,7 +123,7 @@ class TelegraphIllust(Illust):
         self._prepared = False
         self._prepare_lock = asyncio.Lock()
 
-    async def download(self, **_kwargs):
+    async def download(self, **_kwargs) -> None:
         if await self._is_prepared():
             return
         async with self._prepare_lock:
@@ -149,7 +151,7 @@ class TelegraphIllust(Illust):
                 return False
         return True
 
-    def _create_workspace(self):
+    def _create_workspace(self) -> None:
         try:
             workspace_root = Path(TEMP_DIR, "Telegraph")
             workspace_root.mkdir(parents=True, exist_ok=True)
@@ -162,11 +164,11 @@ class TelegraphIllust(Illust):
         self.article_file.local_dir = self._workspace
         self.page_file.local_dir = self._workspace
 
-    async def _write_json(self):
+    async def _write_json(self) -> None:
         content = json.dumps(self.raw_response, ensure_ascii=False, indent=2) + "\n"
         await self._atomic_write(self.page_file.path, content)
 
-    async def _write_article(self, image_paths: dict[int, str]):
+    async def _write_article(self, image_paths: dict[int, str]) -> None:
         renderer = TelegraphRenderer(self.page, image_paths)
         await self._atomic_write(self.article_file.path, renderer.render())
 
@@ -177,7 +179,9 @@ class TelegraphIllust(Illust):
         semaphore = asyncio.Semaphore(MAX_PARALLEL_DOWNLOAD)
         async with Request() as session:
 
-            async def bounded_download(asset_index: int, reference: ImageReference):
+            async def bounded_download(
+                asset_index: int, reference: ImageReference
+            ) -> tuple[Image | None, int]:
                 async with semaphore:
                     return await self._download_image(
                         session,
@@ -201,7 +205,7 @@ class TelegraphIllust(Illust):
 
     async def _download_image(
         self,
-        session: ClientSession,
+        session: NazurinRequestSession,
         asset_index: int,
         reference: ImageReference,
     ) -> tuple[Image | None, int]:
@@ -241,7 +245,7 @@ class TelegraphIllust(Illust):
                         image.name,
                     )
             return image, reference.occurrence
-        except (ClientError, asyncio.TimeoutError, NazurinError) as error:
+        except (TimeoutError, ClientError, NazurinError) as error:
             if await aiofiles.os.path.exists(image.path):
                 await aiofiles.os.remove(image.path)
             logger.warning(
@@ -261,7 +265,7 @@ class TelegraphIllust(Illust):
             return None
 
     @staticmethod
-    async def _atomic_write(path: str, content: str):
+    async def _atomic_write(path: str, content: str) -> None:
         await ensure_existence_async(os.path.dirname(path))
         temporary = path + ".tmp"
         try:
@@ -273,10 +277,10 @@ class TelegraphIllust(Illust):
                 await aiofiles.os.remove(temporary)
             raise NazurinError("Failed to write Telegraph archive") from error
 
-    async def _reset_workspace(self):
+    async def _reset_workspace(self) -> None:
         workspace = Path(self._workspace) if self._workspace else None
         if workspace and await aiofiles.os.path.exists(workspace):
-            await async_wrap(shutil.rmtree)(workspace, ignore_errors=True)
+            await asyncio.to_thread(shutil.rmtree, workspace, ignore_errors=True)
         self._workspace = None
         self.article_file.local_dir = TEMP_DIR
         self.page_file.local_dir = TEMP_DIR

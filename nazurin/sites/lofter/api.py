@@ -1,10 +1,10 @@
 import json
 import os
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http import HTTPStatus
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
 from nazurin.models import Caption, Illust, Image
 from nazurin.utils import Request
@@ -87,7 +87,7 @@ class Lofter:
 
         publish_time = datetime.fromtimestamp(
             post["publishTime"] / 1000,
-            tz=timezone.utc,
+            tz=UTC,
         )
         filename, extension = os.path.splitext(filename)
         context = {
@@ -121,9 +121,9 @@ class Lofter:
             response_text = await response.text()
             soup = BeautifulSoup(response_text, "html.parser")
             script_tag = soup.find(
-                "script", text=re.compile("window.__initialize_data__")
+                "script", string=re.compile("window.__initialize_data__")
             )
-            if not script_tag:
+            if not isinstance(script_tag, Tag) or script_tag.string is None:
                 raise NazurinError("Failed to get real post ID")
             script_content = script_tag.string
             match = re.search(

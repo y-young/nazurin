@@ -70,7 +70,7 @@ def collect_image_references(
     references: list[ImageReference] = []
     occurrence = 0
 
-    def visit(node: TelegraphNode):
+    def visit(node: TelegraphNode) -> None:
         nonlocal occurrence
         if isinstance(node, str):
             return
@@ -97,7 +97,7 @@ class TelegraphRenderer:
         self,
         page: TelegraphPage,
         image_paths: dict[int, str] | None = None,
-    ):
+    ) -> None:
         self.page = page
         self.image_paths = image_paths or {}
         self._image_occurrence = 0

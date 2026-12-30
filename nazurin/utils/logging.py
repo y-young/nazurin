@@ -9,8 +9,9 @@ from nazurin import config
 class InterceptHandler(logging.Handler):
     """Intercept Python logging and forward to Loguru."""
 
-    def emit(self, record):
+    def emit(self, record: logging.LogRecord) -> None:
         # Get corresponding Loguru level if it exists.
+        level: str | int
         try:
             level = logger.level(record.levelname).name
         except ValueError:
@@ -28,7 +29,7 @@ class InterceptHandler(logging.Handler):
         )
 
 
-def configure_logging():
+def configure_logging() -> None:
     # Remove default handler
     logger.remove()
     logger.add(

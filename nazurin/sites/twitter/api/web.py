@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import secrets
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import TYPE_CHECKING, ClassVar
 from urllib.parse import urljoin, urlparse
@@ -14,7 +14,7 @@ from x_client_transaction.utils import get_ondemand_file_url
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
-    from http.cookies import SimpleCookie
+    from http.cookies import Morsel, SimpleCookie
 
     from aiohttp import ClientResponse
 
@@ -70,6 +70,7 @@ BASE_URL = "https://x.com"
 
 class WebAPI(BaseAPI):
     auth_token = AUTH_TOKEN
+    cookies: ClassVar[dict[str, str | Morsel[str]]] = {}
     headers: ClassVar[dict[str, str]] = {
         "Authorization": AuthorizationToken.GUEST,
         Headers.REFERER: BASE_URL,
@@ -119,7 +120,7 @@ class WebAPI(BaseAPI):
         "responsive_web_enhance_cards_enabled": False,
     }
 
-    def __init__(self):
+    def __init__(self) -> None:
         csrf_token = secrets.token_hex(16)
         WebAPI.cookies = {"ct0": csrf_token}
         WebAPI.headers[Headers.CSRF_TOKEN] = csrf_token
@@ -128,7 +129,7 @@ class WebAPI(BaseAPI):
             WebAPI.headers[Headers.AUTH_TYPE] = "OAuth2Session"
             WebAPI.cookies["auth_token"] = WebAPI.auth_token
 
-    async def fetch(self, status_id: int) -> Illust:
+    async def fetch(self, status_id: str) -> Illust:
         """Fetch & return tweet images and information."""
 
         if AUTH_TOKEN:
@@ -164,7 +165,7 @@ class WebAPI(BaseAPI):
         caption = self.build_caption(tweet)
         return Illust(status_id, imgs, caption, tweet)
 
-    async def tweet_detail(self, tweet_id: str):
+    async def tweet_detail(self, tweet_id: str) -> dict:
         logger.info("Fetching tweet {} from web API /TweetDetail", tweet_id)
         api = f"{BASE_URL}/i/api/graphql/" + (
             TweetDetailAPI.LOGGED_IN if AUTH_TOKEN else TweetDetailAPI.GUEST
@@ -178,8 +179,7 @@ class WebAPI(BaseAPI):
                 ),
             },
         )
-        variables = WebAPI.variables
-        variables.update({"focalTweetId": tweet_id})
+        variables = {**WebAPI.variables, "focalTweetId": tweet_id}
         params = {
             "variables": json.dumps(variables),
             "features": json.dumps(WebAPI.features),
@@ -194,11 +194,10 @@ class WebAPI(BaseAPI):
             logger.info("{}", response)
             raise NazurinError(f"{msg} {error}") from error
 
-    async def tweet_result_by_rest_id(self, tweet_id: str):
+    async def tweet_result_by_rest_id(self, tweet_id: str) -> dict:
         logger.info("Fetching tweet {} from web API /TweetResultByRestId", tweet_id)
         api = "https://api.x.com/graphql/zAz9764BcLZOJ0JU2wrd1A/TweetResultByRestId"
-        variables = WebAPI.variables
-        variables.update({"tweetId": tweet_id})
+        variables = {**WebAPI.variables, "tweetId": tweet_id}
         params = {
             "variables": json.dumps(variables),
             "features": json.dumps(WebAPI.features),
@@ -219,7 +218,7 @@ class WebAPI(BaseAPI):
             logger.info("{}", response)
             raise NazurinError(f"{msg} {error}") from error
 
-    async def _require_auth(self):
+    async def _require_auth(self) -> None:
         if not WebAPI.headers.get(Headers.AUTH_TYPE):
             await self._get_guest_token()
 
@@ -228,11 +227,11 @@ class WebAPI(BaseAPI):
         self,
         method: str,
         url: str,
-        headers: dict | None = None,
+        headers: dict[str, str] | None = None,
         *,
-        require_tid=True,
+        require_tid: bool = True,
         **kwargs,
-    ):
+    ) -> dict:
         if not headers:
             headers = {}
         if require_tid:
@@ -265,7 +264,7 @@ class WebAPI(BaseAPI):
     @staticmethod
     @asynccontextmanager
     async def _raw_request(
-        method: str, url: str, headers: dict | None = None, **kwargs
+        method: str, url: str, headers: dict[str, str] | None = None, **kwargs
     ) -> AsyncGenerator[ClientResponse, None]:
         logger.debug(
             "Sending raw requests: url={}, headers={}, cookies={}",
@@ -293,22 +292,24 @@ class WebAPI(BaseAPI):
                 result = await response.text()
                 logger.error("Web API Error: {}, {}", response.status, result)
                 if response.status == HTTPStatus.TOO_MANY_REQUESTS:
-                    headers = response.headers
+                    response_headers = response.headers
                     detail = ""
                     if (
-                        Headers.RATE_LIMIT_LIMIT in headers
-                        and Headers.RATE_LIMIT_RESET in headers
+                        Headers.RATE_LIMIT_LIMIT in response_headers
+                        and Headers.RATE_LIMIT_RESET in response_headers
                     ):
-                        rate_limit = int(headers[Headers.RATE_LIMIT_LIMIT])
-                        reset_time = int(headers[Headers.RATE_LIMIT_RESET])
+                        rate_limit = int(response_headers[Headers.RATE_LIMIT_LIMIT])
+                        reset_timestamp = int(
+                            response_headers[Headers.RATE_LIMIT_RESET]
+                        )
                         logger.error(
                             "Rate limited, limit: {}, reset: {}",
                             rate_limit,
-                            reset_time,
+                            reset_timestamp,
                         )
                         reset_time = datetime.fromtimestamp(
-                            reset_time,
-                            tz=timezone.utc,
+                            reset_timestamp,
+                            tz=UTC,
                         )
                         detail = f"Rate limit: {rate_limit}, Reset time: {reset_time}"
                     raise NazurinError(
@@ -318,7 +319,7 @@ class WebAPI(BaseAPI):
             yield response
 
     @staticmethod
-    def _update_cookies(cookies: SimpleCookie):
+    def _update_cookies(cookies: SimpleCookie) -> None:
         WebAPI.cookies.update(cookies)
         # CSRF token is updated after each request
         if csrf_token := cookies.get("ct0"):
@@ -328,7 +329,7 @@ class WebAPI(BaseAPI):
                 del WebAPI.headers[Headers.CSRF_TOKEN]
 
     @Cache.lru(ttl=3600)
-    async def _get_guest_token(self):
+    async def _get_guest_token(self) -> str:
         logger.info("Fetching guest token")
         WebAPI.headers[Headers.GUEST_TOKEN] = ""
         WebAPI.cookies["gt"] = ""
@@ -342,7 +343,7 @@ class WebAPI(BaseAPI):
         logger.info("Fetched guest token: {}", token)
         return token
 
-    def _process_response(self, response: dict, tweet_id: str):
+    def _process_response(self, response: dict, tweet_id: str) -> dict:
         if "errors" in response:
             logger.error(response)
             raise NazurinError(
@@ -387,7 +388,7 @@ class WebAPI(BaseAPI):
         return tweet
 
     @staticmethod
-    def normalize_tweet(data: dict):
+    def normalize_tweet(data: dict) -> dict:
         """
         Transform tweet object from API to a normalized schema.
         """
@@ -437,7 +438,7 @@ class WebAPI(BaseAPI):
         return error
 
     @staticmethod
-    def normalize_user(user: dict):
+    def normalize_user(user: dict) -> dict:
         """
         Transform user object from API to a normalized schema.
         """
@@ -470,10 +471,10 @@ class WebAPI(BaseAPI):
         return data
 
     @staticmethod
-    def error_message_by_reason(reason: str):
+    def error_message_by_reason(reason: str | None) -> str:
         if reason in ERROR_MESSAGES:
             return ERROR_MESSAGES[reason]
-        return reason
+        return reason or "Unknown"
 
     @network_retry
     @Cache.lru(ttl=86400)

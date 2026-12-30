@@ -6,6 +6,7 @@ from mega.errors import RequestError
 from nazurin.config import MAX_PARALLEL_UPLOAD, NAZURIN_DATA, env
 from nazurin.database import Database
 from nazurin.models import File
+from nazurin.storage import StorageDriver
 from nazurin.utils import logger
 from nazurin.utils.decorators import Cache, async_wrap, network_retry
 from nazurin.utils.exceptions import NazurinError
@@ -16,7 +17,7 @@ MEGA_PASS = env.str("MEGA_PASS")
 MEGA_DOCUMENT = "mega"
 
 
-class Mega:
+class Mega(StorageDriver):
     api = MegaBase()
     db = Database().driver()
     collection = db.collection(NAZURIN_DATA)
@@ -28,7 +29,7 @@ class Mega:
     create_folder = async_wrap(api.create_folder)
 
     @network_retry
-    async def login(self, *, initialize=False):
+    async def login(self, *, initialize: bool = False) -> None:
         await Mega.api_login(MEGA_USER, MEGA_PASS)
         if initialize:
             await Mega.collection.insert(
@@ -49,7 +50,7 @@ class Mega:
             )
         logger.info("MEGA tokens cached")
 
-    async def require_auth(self):
+    async def require_auth(self) -> None:
         if not Mega.api.sid:
             tokens = await Mega.document.get()
             if tokens and "sid" in tokens:
@@ -64,10 +65,10 @@ class Mega:
     async def upload(
         self,
         file: File,
-        folders: dict | None = None,
+        folders: dict[str, str] | None = None,
         *,
         retry: bool = False,
-    ):
+    ) -> None:
         path = file.destination.as_posix()
         try:
             destination = (
@@ -83,7 +84,7 @@ class Mega:
                 await self.login()
                 await self.upload(file, folders, retry=True)
 
-    async def store(self, files: list[File]):
+    async def store(self, files: list[File]) -> None:
         await self.require_auth()
 
         # Create necessary folders in advance

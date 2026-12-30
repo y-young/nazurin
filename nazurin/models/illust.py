@@ -33,7 +33,7 @@ class Illust:
         *,
         request_class: type[NazurinRequestSession] = Request,
         **kwargs,
-    ):
+    ) -> None:
         async with request_class(**kwargs) as session:
             files = filter(lambda file: file.url, self.all_files)
             tasks = [file.download(session) for file in files]

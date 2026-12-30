@@ -12,7 +12,7 @@ from .config import UA, USER_ID_HINT
 
 @dataclass
 class DanbooruIllust(Illust):
-    async def download(self, **kwargs):
+    async def download(self, **kwargs) -> None:
         headers = CIMultiDict(kwargs.pop("headers", None) or {})
         headers["User-Agent"] = UA
         try:
